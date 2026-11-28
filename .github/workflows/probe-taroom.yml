@@ -16,19 +16,18 @@ jobs:
       - name: Look
         run: |
           python3 - <<'EOF'
-          import ftplib, re, html, urllib.request
+          import ftplib, io, re, zipfile, urllib.request
           f = ftplib.FTP("ftp.bom.gov.au", timeout=60); f.login()
-          f.cwd("/anon/gen/radar")
-          names = f.nlst()
-          for p in ("IDR98", "IDR108", "IDR66"):
-              prods = sorted({n.split(".")[0] for n in names if n.startswith(p)})
-              print(p, "products:", prods, "| e.g.", sorted(n for n in names if n.startswith(p + "2.T."))[-2:])
-          f.cwd("/anon/gen/radar_transparencies")
-          print("transparencies:", sorted(n for n in f.nlst() if n.startswith("IDR98") or n.startswith("IDR108")))
-          req = urllib.request.Request("https://www.bom.gov.au/australia/radar/qld_radar_sites_table.shtml", headers={"User-Agent": "Mozilla/5.0 (namrexweather radar job)"})
-          t = urllib.request.urlopen(req, timeout=60).read().decode("latin-1", "replace")
-          for row in re.findall(r"<tr[^>]*>(.*?)</tr>", t, re.S | re.I):
-              cells = [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", c)).split()) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S | re.I)]
-              if any(k in " ".join(cells) for k in ("Taroom", "Toowoomba", "Stapylton", "Brisbane", "Name")):
-                  print(cells)
+          b = io.BytesIO(); f.retrbinary("RETR /anon2/home/ncc/metadata/sitelists/stations.zip", b.write)
+          z = zipfile.ZipFile(b); t = z.read(z.namelist()[0]).decode("latin-1")
+          for line in t.splitlines():
+              if re.search(r"RADAR|TAROOM|MT KYNOCH|STAPYLTON|KANIGAN|MARBURG", line):
+                  print(line.rstrip())
+          for u in ("https://www.bom.gov.au/products/IDR982.loop.shtml", "https://www.bom.gov.au/products/IDR1082.loop.shtml"):
+              try:
+                  h = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read().decode("latin-1", "replace")
+                  for m in re.finditer(r"(?i)(lat[^<]{0,80}|-2\d\.\d{2,}[^<]{0,60})", h):
+                      print(u.split("/")[-1], m.group(0)[:120])
+              except Exception as e:
+                  print(u, e)
           EOF
