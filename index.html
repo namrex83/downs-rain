@@ -799,7 +799,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
 
   <div class="controls radarOnly" hidden>
     <div class="field"><span class="eyebrow">Radar</span>
-      <div class="seg" id="rSite"><button data-s="toowoomba" aria-pressed="true">Toowoomba</button><button data-s="brisbane" aria-pressed="false">Brisbane</button><button data-s="marburg" aria-pressed="false">Marburg</button><button data-s="gympie" aria-pressed="false">Gympie</button></div></div>
+      <div class="seg" id="rSite"><button data-s="toowoomba" aria-pressed="true">Toowoomba</button><button data-s="brisbane" aria-pressed="false">Brisbane</button><button data-s="marburg" aria-pressed="false">Marburg</button><button data-s="gympie" aria-pressed="false">Gympie</button><button data-s="taroom" aria-pressed="false">Taroom</button></div></div>
     <div class="field"><span class="eyebrow">Range</span>
       <div class="seg" id="rRange"><button data-km="128" aria-pressed="false">128 km</button><button data-km="256" aria-pressed="true">256 km</button><button data-km="512" aria-pressed="false">512 km</button></div></div>
   </div>
@@ -969,7 +969,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
   </dialog>
   <div id="pickBar" hidden>Tap the map where the gauge is <button type="button" id="pickCancel">Cancel</button></div>
   <section class="panel radarOnly" hidden>
-    <p class="note">The Bureau of Meteorology's South East Queensland radars, Toowoomba (Mt Kynoch), Brisbane (Mt Stapylton), Marburg and Gympie (Mt Kanigan), at 128, 256 or 512 km range (not every radar has every range), the last 90 minutes of pictures (every 5 minutes, or less often if BOM makes them less often). After the latest picture, the loop shows a prediction for the next 90 minutes: the latest rain slid along at the speed and direction it has been moving (measured from the radar about once an hour). It can't show storms growing, weakening, turning or new ones forming. 128 km has the most detail close to Toowoomba; 512 km shows weather coming from further away, in less detail. Zoom out to see a whole range. Colours are BOM's rain-rate scale; this is the live radar, before any gauge checks, so for totals use the Rainfall tab. Radar can miss low rain far from Toowoomba and over-read hail. Radar images © Commonwealth of Australia, Bureau of Meteorology.</p>
+    <p class="note">The Bureau of Meteorology's South East Queensland radars, Toowoomba (Mt Kynoch), Brisbane (Mt Stapylton), Marburg, Gympie (Mt Kanigan) and Taroom (for Tara, Miles, Chinchilla and the west), at 128, 256 or 512 km range (not every radar has every range), the last 90 minutes of pictures (every 5 minutes, or less often if BOM makes them less often). After the latest picture, the loop shows a prediction for the next 90 minutes: the latest rain slid along at the speed and direction it has been moving (measured from the radar about once an hour). It can't show storms growing, weakening, turning or new ones forming. 128 km has the most detail close to Toowoomba; 512 km shows weather coming from further away, in less detail. Zoom out to see a whole range. Colours are BOM's rain-rate scale; this is the live radar, before any gauge checks, so for totals use the Rainfall tab. Radar can miss low rain far from Toowoomba and over-read hail. Radar images © Commonwealth of Australia, Bureau of Meteorology.</p>
   </section>
   <section class="panel outOnly" hidden>
     <div id="agroPane">
@@ -5153,7 +5153,8 @@ const R_SITES = {
   toowoomba: {name: "Toowoomba (Mt Kynoch)", id: "108", lat: -27.274, lon: 151.993},
   brisbane:  {name: "Brisbane (Mt Stapylton)", id: "66", lat: -27.718, lon: 153.240},
   marburg:   {name: "Marburg", id: "50", lat: -27.608, lon: 152.539},
-  gympie:    {name: "Gympie (Mt Kanigan)", id: "08", lat: -25.957, lon: 152.577}};
+  gympie:    {name: "Gympie (Mt Kanigan)", id: "08", lat: -25.957, lon: 152.577},
+  taroom:    {name: "Taroom", id: "98", lat: -25.696, lon: 149.898}};
 const R_DIGIT = {512: 1, 256: 2, 128: 3};
 const R_CODES = R_DIGIT;   // the ranges on offer
 let rRange = 256, rSite = "toowoomba";
