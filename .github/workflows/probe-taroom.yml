@@ -1,0 +1,34 @@
+name: Probe Taroom radar (temporary)
+
+# One-off look at the Taroom radar: its products on the Bureau's FTP site and its position from the Bureau's radar
+# sites table. Prints only; changes nothing. Removed once the radar job uses Taroom.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Look
+        run: |
+          python3 - <<'EOF'
+          import ftplib, re, html, urllib.request
+          f = ftplib.FTP("ftp.bom.gov.au", timeout=60); f.login()
+          f.cwd("/anon/gen/radar")
+          names = f.nlst()
+          for p in ("IDR98", "IDR108", "IDR66"):
+              prods = sorted({n.split(".")[0] for n in names if n.startswith(p)})
+              print(p, "products:", prods, "| e.g.", sorted(n for n in names if n.startswith(p + "2.T."))[-2:])
+          f.cwd("/anon/gen/radar_transparencies")
+          print("transparencies:", sorted(n for n in f.nlst() if n.startswith("IDR98") or n.startswith("IDR108")))
+          req = urllib.request.Request("https://www.bom.gov.au/australia/radar/qld_radar_sites_table.shtml", headers={"User-Agent": "Mozilla/5.0 (namrexweather radar job)"})
+          t = urllib.request.urlopen(req, timeout=60).read().decode("latin-1", "replace")
+          for row in re.findall(r"<tr[^>]*>(.*?)</tr>", t, re.S | re.I):
+              cells = [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", c)).split()) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S | re.I)]
+              if any(k in " ".join(cells) for k in ("Taroom", "Toowoomba", "Stapylton", "Brisbane", "Name")):
+                  print(cells)
+          EOF
