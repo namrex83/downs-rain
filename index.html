@@ -6266,7 +6266,11 @@ $("fChThr").onclick = e => { const b = e.target.closest("button"); if (!b) retur
   [...$("fChThr").children].forEach(x => x.setAttribute("aria-pressed", x === b));
   if (!t) { if (fModel === "chance") { fModel = fPrevModel || "namrex"; startForecast(); } return; }
   fChThr = t;
-  if (fModel !== "chance") { fPrevModel = fModel; fModel = "chance"; fLoop(false); startForecast(); } else fDraw(); };
+  if (fModel === "chance") { fDraw(); return; }
+  // not there yet (e.g. before the first ensemble fetch): stay on the model, rather than leave an empty map
+  loadEns().then(() => { fPrevModel = fModel; fModel = "chance"; fLoop(false); startForecast(); }).catch(() => {
+    [...$("fChThr").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.t === "0"));
+    $("fTap").innerHTML = `<span class="empty">The chance-of-rain figures aren't ready yet: they come with the next forecast update (within the hour).</span>`; }); };
 // the chance-of-rain strip under the chart, for the pin (or Dalby): each day's chance of 5 mm+ and 25 mm+ and the likely
 // range, from the ECMWF ensemble
 async function fChance(){
