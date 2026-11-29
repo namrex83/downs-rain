@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Namrex Look</title>
+<meta name="description" content="Today's weather and the week ahead at a glance: Namrex AI's rain, chance of rain and storms, for the Darling Downs and SEQ.">
+<meta name="theme-color" content="#4a90d9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Look">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--ink:#0f2235;--ink2:#40566c;--card:rgba(255,255,255,.82);--line:rgba(15,34,53,.1);--accent:#1f6fb8}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);min-height:100vh;
+  background:linear-gradient(180deg,var(--sky1,#5aa6e8) 0%,var(--sky2,#cfe6fb) 55%,#f4f8fc 100%);background-attachment:fixed;
+  padding:max(14px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
+.wrap{max-width:520px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#fff;margin:4px 2px 12px}
+header .brand{font-weight:800;letter-spacing:.02em;font-size:1.05rem;text-shadow:0 1px 3px rgba(0,0,0,.25)}
+header .brand small{font-weight:500;opacity:.9}
+.place{display:flex;gap:8px;align-items:center}
+.place button,.place select{font:inherit;font-size:.9rem;border:0;border-radius:18px;padding:7px 12px;background:rgba(255,255,255,.9);color:var(--ink);max-width:180px}
+.card{background:var(--card);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:22px;padding:18px;margin:0 0 14px;box-shadow:0 6px 24px rgba(15,34,53,.12)}
+.today{text-align:center;padding:22px 18px 20px}
+.today .where{font-size:.95rem;color:var(--ink2);font-weight:600}
+.today .big{font-size:5.2rem;line-height:1;margin:10px 0 6px}
+.today .now{font-size:3rem;font-weight:300;line-height:1}
+.today .hl{color:var(--ink2);margin-top:4px;font-size:1rem}
+.today .say{font-size:1.15rem;line-height:1.45;margin:14px 2px 2px}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
+.chip{background:rgba(31,111,184,.1);color:var(--ink);border-radius:14px;padding:6px 11px;font-size:.88rem;font-weight:600}
+.alert{border-radius:16px;padding:12px 14px;margin:0 0 14px;font-weight:600;line-height:1.35;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+.alert.red{background:#c62828}.alert.orange{background:#e8710a}
+.alert small{display:block;font-weight:400;opacity:.92;margin-top:2px}
+h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);margin:0 0 6px 4px}
+.days .d{display:grid;grid-template-columns:3.6em 2.2em 1fr auto;align-items:center;gap:8px;padding:10px 4px;border-top:1px solid var(--line);cursor:pointer}
+.days .d:first-child{border-top:0}
+.days .dn{font-weight:700}.days .ic{font-size:1.7rem;text-align:center}
+.days .rn{font-size:.85rem;color:var(--ink2)}.days .rn b{color:var(--accent)}
+.days .tp{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}.days .tp span{color:var(--ink2);margin-left:6px}
+.days .more{grid-column:1/-1;font-size:.92rem;line-height:1.4;color:var(--ink);padding:2px 2px 4px}
+.foot{text-align:center;font-size:.8rem;color:var(--ink2);line-height:1.5;margin-top:6px}
+.foot a{color:var(--accent);font-weight:700;text-decoration:none}
+.full{display:block;text-align:center;background:var(--accent);color:#fff;text-decoration:none;font-weight:700;border-radius:16px;padding:13px;margin:4px 0 14px;box-shadow:0 4px 14px rgba(31,111,184,.3)}
+.empty{text-align:center;color:var(--ink2);padding:30px 10px}
+@media (prefers-color-scheme:dark){:root{--ink:#eaf2fa;--ink2:#a9bccf;--card:rgba(22,34,48,.82);--line:rgba(255,255,255,.1);--accent:#6fb1f0}
+  body{background:linear-gradient(180deg,var(--sky1d,#1b3a5c) 0%,#0e1b29 70%);background-attachment:fixed}
+  .place button,.place select{background:rgba(22,34,48,.9);color:var(--ink)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Namrex <small>Look</small></div>
+    <div class="place"><select id="town" aria-label="Pick a town"></select><button id="gps" type="button" aria-label="Use my location">📍</button></div>
+  </header>
+  <div id="alerts"></div>
+  <div class="card today" id="today"><div class="empty">Loading the forecast…</div></div>
+  <h2>Next 7 days</h2>
+  <div class="card days" id="days"></div>
+  <a class="full" href="../index.html">More detail on the full site ›</a>
+  <p class="foot">Rain from <b>Namrex AI</b> (the weather models blended by how well each has done here lately); chance of rain from ECMWF's 51-run ensemble; storms from the storm models; temperature and cloud via Open-Meteo. Days run 10am to 10am, as rain gauges are read. A forecast, not a promise: for warnings always check the <a href="https://www.bom.gov.au/qld/warnings/" target="_blank" rel="noopener">Bureau of Meteorology</a>.<br>© 2026 Namrex Weather Co.</p>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const store = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
+const qldNow = () => new Date(Date.now() + 10 * 3600e3);   // Queensland time (no daylight saving), read with UTC getters
+const isoDay = d => d.toISOString().slice(0, 10);
+const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return isoDay(d); };
+const wd = (iso, long) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-AU", {timeZone: "UTC", weekday: long ? "long" : "short"});
+let LOOK = null, OM = null, HERE = null;
+
+// a value from look.json's grid at a spot (in between its points)
+function at(vals, lat, lon){
+  const L = LOOK, nr = L.lats.length, nc = L.lons.length;
+  const fy = (L.lats[0] - lat) / (L.lats[0] - L.lats[1]), fx = (lon - L.lons[0]) / (L.lons[1] - L.lons[0]);
+  if (fy < 0 || fx < 0 || fy > nr - 1 || fx > nc - 1) return null;
+  const r = Math.min(Math.floor(fy), nr - 2), c = Math.min(Math.floor(fx), nc - 2), dy = fy - r, dx = fx - c;
+  const v = [vals[r*nc + c], vals[r*nc + c + 1], vals[(r+1)*nc + c], vals[(r+1)*nc + c + 1]].map(x => typeof x === "string" ? +x : x);
+  if (v.some(x => x == null || x < 0)) return null;
+  return v[0]*(1-dy)*(1-dx) + v[1]*(1-dy)*dx + v[2]*dy*(1-dx) + v[3]*dy*dx;
+}
+const stormAt = (k, lat, lon) => {   // the worst storm category within about 15 km (storms don't keep to grid lines)
+  const s = LOOK.storm[k]; if (!s) return 0; let best = 0;
+  for (const [a, b] of [[0, 0], [.125, 0], [-.125, 0], [0, .125], [0, -.125]]) { const v = at(s, lat + a, lon + b); if (v != null) best = Math.max(best, Math.round(v)); }
+  return best;
+};
+
+// one day at the spot: rain (Namrex AI), chance, storms, and Open-Meteo's temperature and cloud
+function dayAt(k){
+  const d = LOOK.days[k], lat = HERE.lat, lon = HERE.lon;
+  const r = at(LOOK.rain[k], lat, lon), mm = r == null ? null : r / 10;
+  const ch = LOOK.chance && LOOK.chance[k] ? at(LOOK.chance[k], lat, lon) : null;
+  const om = OM && OM.daily ? OM.daily.time.indexOf(d) : -1, g = (key) => om >= 0 && OM.daily[key] ? OM.daily[key][om] : null;
+  let chance = ch != null ? Math.round(ch) : g("precipitation_probability_max");
+  return {d, mm, chance, storm: stormAt(k, lat, lon), hi: g("temperature_2m_max"), lo: g("temperature_2m_min"), cloud: g("cloud_cover_mean"), gust: g("wind_gusts_10m_max")};
+}
+// the picture, the sky colours and a few words for a day
+function look(x){
+  const wet = (x.mm || 0), ch = x.chance == null ? (wet >= 1 ? 60 : 10) : x.chance, cl = x.cloud == null ? (wet >= 1 ? 70 : 30) : x.cloud;
+  if (x.storm >= 2 && (wet >= 2 || ch >= 40)) return {ic: "⛈️", word: x.storm >= 3 ? "Severe storms possible" : "Storms likely", sky: ["#4b5d7a", "#9fb0c6"]};
+  if (x.storm >= 1 && (wet >= 2 || ch >= 50)) return {ic: "⛈️", word: "Possible storms", sky: ["#5d7ea8", "#bfd2e6"]};
+  if (wet >= 10 || (wet >= 5 && ch >= 60)) return {ic: "🌧️", word: "Rain", sky: ["#5f7590", "#c3d0dd"]};
+  if (wet >= 1 && ch >= 30) return {ic: "🌦️", word: "Showers", sky: ["#6f93bd", "#cfe0f0"]};
+  if (cl >= 75) return {ic: "☁️", word: "Cloudy", sky: ["#8aa1b8", "#dbe5ef"]};
+  if (cl >= 35) return {ic: "⛅", word: "Partly cloudy", sky: ["#4f9be0", "#cfe6fb"]};
+  return {ic: "☀️", word: "Sunny", sky: ["#2f8fe6", "#bfe0ff"]};
+}
+const mmRange = mm => mm == null || mm < 0.5 ? "" : mm < 2 ? "a millimetre or two" : mm < 5 ? "2–5 mm" : mm < 10 ? "5–10 mm" : mm < 20 ? "10–20 mm" : mm < 35 ? "20–35 mm" : mm < 60 ? "35–60 mm" : "60 mm or more";
+function sentence(x, L){
+  const parts = [];
+  const warm = x.hi == null ? "" : x.hi >= 35 ? "Hot" : x.hi >= 30 ? "Warm" : x.hi >= 22 ? "Mild" : x.hi >= 15 ? "Cool" : "Cold";
+  const wetWord = /storm|rain|shower/i.test(L.word);
+  parts.push(`${warm ? warm + (wetWord ? " with " : " and ") + L.word.toLowerCase() : L.word}${x.hi != null ? `, top of ${Math.round(x.hi)}°` : ""}.`);
+  if (x.chance != null) {
+    const r = mmRange(x.mm);
+    parts.push(x.chance < 10 ? "Little chance of rain." : `${x.chance}% chance of rain${r ? `, ${x.chance >= 40 ? "about " : "if it comes, about "}${r}` : ""}.`);
+  } else if (x.mm >= 0.5) parts.push(`About ${mmRange(x.mm)} of rain.`);
+  if (x.storm >= 3) parts.push("Severe storms possible: keep an eye on Bureau warnings.");
+  else if (x.storm === 2) parts.push("Storms likely in the afternoon or evening.");
+  else if (x.storm === 1 && (x.chance || 0) >= 30) parts.push("A storm or two is possible.");
+  if (x.gust >= 50) parts.push(`Windy, gusts to ${Math.round(x.gust)} km/h.`);
+  return parts.join(" ");
+}
+
+function draw(){
+  if (!LOOK || !HERE) return;
+  const t = qldNow(), today = isoDay(t);
+  let k0 = LOOK.days.indexOf(today); if (k0 < 0) k0 = 0;   // today's 10am-to-10am rain day (or the first there is)
+  // from 6pm, the big card is tomorrow
+  const evening = t.getUTCHours() >= 18 && LOOK.days.indexOf(addDays(today, 1)) >= 0;
+  if (evening) k0 = LOOK.days.indexOf(addDays(today, 1));
+  const x = dayAt(k0), L = look(x);
+  document.body.style.setProperty("--sky1", L.sky[0]); document.body.style.setProperty("--sky2", L.sky[1]);
+  const cur = OM && OM.current ? Math.round(OM.current.temperature_2m) : null;
+  $("today").innerHTML = `<div class="where">${esc(HERE.name)} · ${evening ? "Tomorrow, " : ""}${wd(x.d, true)}</div>
+    <div class="big" aria-hidden="true">${L.ic}</div>
+    ${cur != null ? `<div class="now">${cur}°${evening ? '<small style="font-size:.9rem;display:block;color:var(--ink2);margin-top:4px">now</small>' : ""}</div>` : ""}
+    <div class="hl">${x.hi != null ? `High ${Math.round(x.hi)}° · Low ${Math.round(x.lo)}°` : L.word}</div>
+    <div class="say">${sentence(x, L)}</div>
+    <div class="chips">${x.chance != null ? `<span class="chip">💧 ${x.chance}% chance</span>` : ""}${x.mm != null ? `<span class="chip">🌧 ${x.mm < 0.5 ? ((x.chance || 0) >= 30 ? "under 1 mm" : "dry") : mmRange(x.mm)}</span>` : ""}${x.storm >= 1 ? `<span class="chip">⚡ ${x.storm >= 3 ? "severe storms" : x.storm === 2 ? "storms likely" : "storms possible"}</span>` : ""}</div>`;
+  // alerts: severe storms (or storms likely) today or tomorrow
+  const al = [];
+  for (const k of [k0, k0 + 1]) { if (k >= LOOK.days.length) continue; const s = stormAt(k, HERE.lat, HERE.lon);
+    if (s >= 3) al.push(`<div class="alert red">⚠️ Severe storms possible ${k === k0 ? "today" : wd(LOOK.days[k], true)}<small>Check the Bureau's warnings before heading out.</small></div>`); }
+  $("alerts").innerHTML = al.join("");
+  const rows = [];
+  for (let k = k0 + 1; k < Math.min(LOOK.days.length, k0 + 8); k++){
+    const y = dayAt(k), M = look(y);
+    rows.push(`<div class="d" data-k="${k}"><span class="dn">${wd(y.d)}</span><span class="ic" aria-label="${M.word}">${M.ic}</span>
+      <span class="rn">${y.chance != null ? `<b>${y.chance}%</b>` : ""}${y.mm != null && y.mm >= 0.5 ? ` · ${y.mm < 2 ? "1–2" : Math.round(y.mm)} mm` : ""}</span>
+      <span class="tp">${y.hi != null ? `${Math.round(y.hi)}°<span>${Math.round(y.lo)}°</span>` : ""}</span></div>`);
+  }
+  $("days").innerHTML = rows.join("") || `<div class="empty">No days to show.</div>`;
+  $("days").querySelectorAll(".d").forEach(el => el.onclick = () => {
+    const open = el.nextElementSibling && el.nextElementSibling.classList.contains("more");
+    $("days").querySelectorAll(".more").forEach(m => m.remove());
+    if (!open) { const y = dayAt(+el.dataset.k); el.insertAdjacentHTML("afterend", `<div class="more">${sentence(y, look(y))}</div>`); }
+  });
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+async function getOM(){
+  OM = null;
+  const p = new URLSearchParams({latitude: HERE.lat.toFixed(3), longitude: HERE.lon.toFixed(3), timezone: "Australia/Brisbane", forecast_days: 10,
+    daily: "temperature_2m_max,temperature_2m_min,cloud_cover_mean,precipitation_probability_max,wind_gusts_10m_max", current: "temperature_2m"});
+  try { const r = await fetch("https://api.open-meteo.com/v1/forecast?" + p, {cache: "no-cache"}); if (r.ok) OM = await r.json(); } catch(e){}
+}
+async function setPlace(p, save){
+  HERE = p; if (save) store.set("lookPlace", p);
+  draw(); await getOM(); draw();
+}
+function nearestTown(lat, lon){
+  let best = null, bd = 1e9;
+  for (const [n, a, b] of LOOK.towns) { const d = Math.hypot(a - lat, (b - lon) * Math.cos(lat * Math.PI / 180)); if (d < bd) { bd = d; best = n; } }
+  return best && bd < 0.25 ? best : best ? `Near ${best}` : "Your spot";
+}
+async function init(){
+  try { const r = await fetch("../data/look.json?v=" + Date.now()); LOOK = await r.json(); }
+  catch(e){ $("today").innerHTML = `<div class="empty">The forecast couldn't be loaded just now. Pull down to try again.</div>`; return; }
+  const sel = $("town");
+  sel.innerHTML = `<option value="">Pick a town…</option>` + LOOK.towns.map((t, i) => `<option value="${i}">${esc(t[0])}</option>`).join("");
+  sel.onchange = () => { if (sel.value === "") return; const t = LOOK.towns[+sel.value]; setPlace({name: t[0], lat: t[1], lon: t[2]}, true); };
+  $("gps").onclick = () => {
+    if (!navigator.geolocation) return;
+    $("gps").textContent = "…";
+    navigator.geolocation.getCurrentPosition(pos => { $("gps").textContent = "📍";
+      const lat = pos.coords.latitude, lon = pos.coords.longitude; sel.value = "";
+      setPlace({name: nearestTown(lat, lon), lat, lon}, true); }, () => { $("gps").textContent = "📍"; alert("Couldn't get your location. Pick a town instead."); },
+      {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000});
+  };
+  const saved = store.get("lookPlace"), dalby = LOOK.towns.find(t => t[0] === "Dalby") || ["Dalby", -27.18, 151.26];
+  const p = saved && saved.lat ? saved : {name: dalby[0], lat: dalby[1], lon: dalby[2]};
+  const ti = LOOK.towns.findIndex(t => t[0] === p.name); if (ti >= 0) sel.value = String(ti);
+  setPlace(p, false);
+}
+init();
+</script>
+</body>
+</html>
