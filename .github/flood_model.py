@@ -765,6 +765,14 @@ def now():
                                                                    "travel_h": trav, "travel_learned": bool(lags_seen)}}
             continue
         lag, a, b, sd_, n, xlo, xhi = best
+        if e["mid"] > xhi + 0.25 * (xhi - xlo):
+            # the neighbour's peak is well past any height the two gauges have been seen at together: a straight line
+            # stretched that far can be badly out (Murrays Bridge "7.85 m" from Elbow Valley, Nov 2026), so no height,
+            # just that a wave is on its way and roughly when
+            est[key] = {**settle(key, pts), "exp": True, "nofit": True, "far": True, "later": {"up": name_of(up), "t_mid": (dt.datetime.fromisoformat(e["t_mid"]) + dt.timedelta(hours=lag)).isoformat(),
+                                                                   "travel_h": lag, "travel_learned": bool(lags_seen)}}
+            print(f"  {nm}: {name_of(up)}'s peak {e['mid']:.2f} m is past the heights seen together ({xlo:.2f}-{xhi:.2f} m): no height given", flush=True)
+            continue
         sd_ = sd_ + 0.1 * max(0, e["mid"] - xhi)   # less sure the further past the heights seen together
         mid = a + b * e["mid"]
         here = pts[-1][1]
