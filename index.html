@@ -6099,8 +6099,7 @@ async function skShow(){
   $("skModel").innerHTML = [["best", "Best model"], ...SKM.models.map(m => [m, SK_NAME[m] || m])].map(([v, t]) => `<button data-v="${v}" aria-pressed="${v === skModel}">${t}</button>`).join("");
   [...$("skLead").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.l === skLead));
   skDraw();
-  if (!skFitted) { skFitted = true; const h = Math.abs(SKM.lats[0] - SKM.lats[1]) / 2;
-    map.fitBounds([[SKM.lats[SKM.lats.length - 1] - h, SKM.lons[0] - h], [SKM.lats[0] + h, SKM.lons[SKM.lons.length - 1] + h]], {animate: false}); }
+  if (!skFitted) { skFitted = true; map.setView(MYLL || [-27.18, 151.26], 9, {animate: false}); }   // opens around your spot (or Dalby), as My Locations does
   try { await agroLoad(); } catch(e){}
   skMarks(); skTable();
   const f = SKM.from && part(addDays(SKM.from, -1), {day: "numeric", month: "short"}), t = SKM.to && part(SKM.to, {day: "numeric", month: "short"});
