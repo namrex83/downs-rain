@@ -841,7 +841,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
 
   <div class="controls outOnly" hidden>
     <div class="field"><span class="eyebrow">Show</span>
-      <div class="seg" id="aMode"><button data-m="links" aria-pressed="true">Outlooks</button><button data-m="agro" aria-pressed="false">My Locations<i class="newtag" hidden>NEW</i></button><button data-m="skill" aria-pressed="false">Model scores<i class="newtag" hidden>NEW</i></button></div></div>
+      <div class="seg" id="aMode"><button data-m="links" aria-pressed="true">Outlooks</button><button data-m="agro" aria-pressed="false">My Locations<i class="newtag" hidden>NEW</i></button><button data-m="skill" aria-pressed="false">Model scores<i class="newtag" hidden>NEW</i></button><button data-m="look" aria-pressed="false" title="Namrex Look: the simple everyday forecast">Look<i class="newtag" hidden>NEW</i></button></div></div>
   </div>
 
   <div class="controls windOld" hidden>
@@ -6255,7 +6255,9 @@ function agroSync(){
   if (here || onScores || (agroAll && tab !== "outlook" && tab !== "wind" && AGRO.some(a => a.on))) agroGroup.addTo(map); else map.removeLayer(agroGroup);
   markLabels();
 }
-$("aMode").onclick = e => { const b = e.target.closest("button"); if (!b) return; aMode = b.dataset.m;
+$("aMode").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.m === "look") { location.href = "look/"; return; }   // Namrex Look: its own simple page
+  aMode = b.dataset.m;
   $("map").hidden = !aMap(); if (aMap()) { fitMap(); map.invalidateSize(); } agroShow(); };
 $("agroOp").oninput = agroOpacity;
 $("agroAll").checked = agroAll;
