@@ -3787,7 +3787,7 @@ function namRunning(hourly, t0, t1){
   let c = 0; return [[t0, 0], ...ts.map(t => [t, c += step[t]])];
 }
 // the chart starts where the map's span does (the first forecast day the map has that hasn't finished)
-const chartFirstEnd = (today, beforeTen) => !F ? (beforeTen ? today : addDays(today, 1)) : F.days[fSumN ? fStart : +$("fDay").value];
+const chartFirstEnd = (today, beforeTen) => !F ? addDays(today, 1) : F.days[fSumN ? fStart : +$("fDay").value];
 async function namrexForecast(){
   await loadSkill();
   const av = await avgForecast({noMedian: true}), mm10 = [], wUsed = [];
@@ -4083,7 +4083,7 @@ async function fChartDaily(at, pinned, still, quick){   // quick: the site's thr
   for (const m of Object.keys(F_FILE)) if (!(m in F_ALL)) { try { F_ALL[m] = await getJSON(F_FILE[m]); } catch(e){ F_ALL[m] = null; } }
   if (!still()) return;
   const nowQ = new Date(Date.now() + 36e5 * 10), today = nowQ.toISOString().slice(0, 10);
-  const open = d => d > today || (d === today && nowQ.getUTCHours() < 10);   // forecast days not finished yet
+  const open = d => d > today;   // forecast days still ahead (the one ending at 10am today is mostly over by now)
   const lines = [];
   for (const [m, o] of Object.entries(F_ALL)){
     if (!o) continue;
@@ -4540,7 +4540,8 @@ async function startForecast(){
   const today = new Date(Date.now() + 36e5 * 10).toISOString().slice(0, 10);
   $("fDay").innerHTML = F.days.map((d, i) => `<option value="${i}">${rainDay(d)}</option>`).join("");
   // open on the first forecast day that hasn't finished yet
-  const first = F.days.findIndex(d => d > today || (d === today && new Date(Date.now() + 36e5 * 10).getUTCHours() < 10));
+  // (after midnight the rain day ending at 10am today is mostly over: it isn't counted, so totals start from the day ahead)
+  const first = F.days.findIndex(d => d > today);
   fStart = Math.max(0, first);
   $("fDay").value = keep && F.days.includes(keep) ? String(F.days.indexOf(keep)) : String(fStart);   // switching model keeps the chosen day
   fSetSum(fSumN, true);
@@ -6350,7 +6351,7 @@ const chCell = p => { if (p == null) return `<td class="c">–</td>`; const c = 
 function chanceStrip(){
   const E = ENS, at = tapAt || L.latLng(SPOT.ll[0], SPOT.ll[1]), smp = chanceAt(at); if (!smp) return "";
   const today = new Date(Date.now() + 36e5 * 10).toISOString().slice(0, 10), hr = new Date(Date.now() + 36e5 * 10).getUTCHours();
-  const first = Math.max(0, E.days.findIndex(d => d > today || (d === today && hr < 10)));
+  const first = Math.max(0, E.days.findIndex(d => d > today));
   const ks = E.days.map((_, k) => k).filter(k => k >= first).slice(0, 10);
   if (!ks.length || smp(E.p["5"][ks[0]]) == null) return "";
   const day = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-AU", {timeZone: "UTC", weekday: "short"});
