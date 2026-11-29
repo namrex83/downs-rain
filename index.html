@@ -1076,6 +1076,7 @@ const $ = id => document.getElementById(id);
 const twoCol = (() => {
   const wrap = document.querySelector(".wrap"), row = document.getElementById("mapRow"), side = document.createElement("div"); side.id = "side";
   side.appendChild(document.getElementById("fChart"));
+  side.appendChild(document.getElementById("fChance"));   // the chance-of-rain strip, under the chart
   let n = row.nextElementSibling;
   while (n && !n.matches("section.panel")) { const next = n.nextElementSibling; side.appendChild(n); n = next; }
   row.appendChild(side);
