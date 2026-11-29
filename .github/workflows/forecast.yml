@@ -17,7 +17,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       # Watchdog: if the radar job (which keeps itself going every ~10 minutes) has stopped, start it again and tell
       # the owner (a GitHub issue).
@@ -103,6 +103,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 4
         run: python -u skillmap.py
+
+      - name: Chance of rain (ECMWF ensemble, about twice a day)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python -u ensemble.py
 
       - name: Google WeatherNext 3 rain map (about twice a day; last, as it's slow to fetch)
         continue-on-error: true
