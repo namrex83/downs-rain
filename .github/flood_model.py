@@ -397,6 +397,26 @@ def now():
             arch[name] = {k: v for k, v in a.items() if int(k) >= cut}
     os.makedirs(STATE, exist_ok=True)
     json.dump(arch, open(BOM_ARCH, "w"), separators=(",", ":"))
+    # a check of every gauge's kept readings over the last 10 days, printed in the log: lone spikes (one reading 2 m+ off
+    # both neighbours), and the biggest hour-to-hour jumps, so bad readings like Millbrook's show up
+    try:
+        c10 = hkey(nowt - dt.timedelta(days=10))
+        rep = []
+        for name, a in arch.items():
+            ser = sorted((k, v) for k, v in a.items() if int(k) >= c10 and v is not None)
+            if len(ser) < 3:
+                continue
+            spikes = [(ser[i][0], ser[i - 1][1], ser[i][1], ser[i + 1][1]) for i in range(1, len(ser) - 1)
+                      if (ser[i][1] - ser[i - 1][1] > 2 and ser[i][1] - ser[i + 1][1] > 2) or (ser[i - 1][1] - ser[i][1] > 2 and ser[i + 1][1] - ser[i][1] > 2)]
+            jumps = sorted(((abs(ser[i][1] - ser[i - 1][1]), ser[i - 1][0], ser[i - 1][1], ser[i][0], ser[i][1]) for i in range(1, len(ser))), reverse=True)[:2]
+            if spikes or (jumps and jumps[0][0] >= 1.5):
+                rep.append(f"{name}: {len(ser)} readings, max {max(v for _, v in ser):.2f}, now {ser[-1][1]:.2f}; "
+                           f"spikes {spikes[:3]}; biggest jumps {[(j[1], j[2], j[3], j[4]) for j in jumps]}")
+        print(f"  readings check (10 days): {len(rep)} gauge(s) to look at", flush=True)
+        for r_ in rep:
+            print("    " + r_, flush=True)
+    except Exception as e_:
+        print(f"  readings check skipped: {e_}", flush=True)
     live = {}
     gov = [s_ for s_ in model["sites"] if not s_.startswith("bom:")]
     back = {ALT[s_]: s_ for s_ in gov if s_ in ALT}   # the other number's live readings stand in for the gauge
