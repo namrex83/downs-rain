@@ -63,7 +63,7 @@ h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink
   <h2>Next 7 days</h2>
   <div class="card days" id="days"></div>
   <a class="full" href="../index.html">More detail on the full site ›</a>
-  <p class="foot">Rain from <b>Namrex AI</b> (the weather models blended by how well each has done here lately); chance of rain from ECMWF's 51-run ensemble; storms from the storm models; temperature and cloud via Open-Meteo. Days run 10am to 10am, as rain gauges are read. A forecast, not a promise: for warnings always check the <a href="https://www.bom.gov.au/qld/warnings/" target="_blank" rel="noopener">Bureau of Meteorology</a>.<br>© 2026 Namrex Weather Co.</p>
+  <p class="foot">Rain from <b>Namrex AI</b> (the weather models blended by how well each has done here lately); chance of rain from ECMWF's 51-run ensemble; storms from the storm models; temperature, cloud and wind via Open-Meteo. Days run 10am to 10am, as rain gauges are read. A forecast, not a promise: for warnings always check the <a href="https://www.bom.gov.au/qld/warnings/" target="_blank" rel="noopener">Bureau of Meteorology</a>.<br>© 2026 Namrex Weather Co.</p>
 </div>
 <script>
 "use strict";
@@ -98,7 +98,8 @@ function dayAt(k){
   const ch = LOOK.chance && LOOK.chance[k] ? at(LOOK.chance[k], lat, lon) : null;
   const om = OM && OM.daily ? OM.daily.time.indexOf(d) : -1, g = (key) => om >= 0 && OM.daily[key] ? OM.daily[key][om] : null;
   let chance = ch != null ? Math.round(ch) : g("precipitation_probability_max");
-  return {d, mm, chance, storm: stormAt(k, lat, lon), hi: g("temperature_2m_max"), lo: g("temperature_2m_min"), cloud: g("cloud_cover_mean"), gust: g("wind_gusts_10m_max")};
+  return {d, mm, chance, storm: stormAt(k, lat, lon), hi: g("temperature_2m_max"), lo: g("temperature_2m_min"), cloud: g("cloud_cover_mean"), gust: g("wind_gusts_10m_max"),
+    wind: g("wind_speed_10m_max"), dir: g("wind_direction_10m_dominant")};
 }
 // the picture, the sky colours and a few words for a day
 function look(x){
@@ -124,7 +125,8 @@ function sentence(x, L){
   if (x.storm >= 3) parts.push("Severe storms possible: keep an eye on Bureau warnings.");
   else if (x.storm === 2) parts.push("Storms likely in the afternoon or evening.");
   else if (x.storm === 1 && (x.chance || 0) >= 30) parts.push("A storm or two is possible.");
-  if (x.gust >= 50) parts.push(`Windy, gusts to ${Math.round(x.gust)} km/h.`);
+  if (x.wind != null) parts.push(x.gust >= 50 ? `${windWord(x.wind)} ${from(x.dir)} winds, gusts to ${Math.round(x.gust)} km/h.` : `${windWord(x.wind)} ${from(x.dir)} winds up to ${Math.round(x.wind)} km/h.`);
+  else if (x.gust >= 50) parts.push(`Windy, gusts to ${Math.round(x.gust)} km/h.`);
   return parts.join(" ");
 }
 
@@ -143,7 +145,13 @@ function draw(){
     ${cur != null ? `<div class="now">${cur}°${evening ? '<small style="font-size:.9rem;display:block;color:var(--ink2);margin-top:4px">now</small>' : ""}</div>` : ""}
     <div class="hl">${x.hi != null ? `High ${Math.round(x.hi)}° · Low ${Math.round(x.lo)}°` : L.word}</div>
     <div class="say">${sentence(x, L)}</div>
-    <div class="chips">${x.chance != null ? `<span class="chip">💧 ${x.chance}% chance</span>` : ""}${x.mm != null ? `<span class="chip">🌧 ${x.mm < 0.5 ? ((x.chance || 0) >= 30 ? "under 1 mm" : "dry") : mmRange(x.mm)}</span>` : ""}${x.storm >= 1 ? `<span class="chip">⚡ ${x.storm >= 3 ? "severe storms" : x.storm === 2 ? "storms likely" : "storms possible"}</span>` : ""}</div>`;
+    <div class="chips">${x.chance != null ? `<span class="chip">💧 ${x.chance}% chance</span>` : ""}${x.mm != null ? `<span class="chip">🌧 ${x.mm < 0.5 ? ((x.chance || 0) >= 30 ? "under 1 mm" : "dry") : mmRange(x.mm)}</span>` : ""}${x.storm >= 1 ? `<span class="chip">⚡ ${x.storm >= 3 ? "severe storms" : x.storm === 2 ? "storms likely" : "storms possible"}</span>` : ""}${windChip(x)}</div>`;
+  function windChip(y){
+    const c = !evening && OM && OM.current ? OM.current : null;   // today: the wind now; tomorrow: the day's strongest
+    const spd = c ? c.wind_speed_10m : y.wind, dir = c ? c.wind_direction_10m : y.dir, gust = c ? Math.max(c.wind_gusts_10m || 0, 0) : y.gust;
+    if (spd == null) return "";
+    return `<span class="chip">💨 ${c ? "Now " : ""}${from(dir)} ${Math.round(spd)} km/h${gust >= spd + 8 ? `, gusts ${Math.round(gust)}` : ""} ${arrow(dir)}</span>`;
+  }
   // alerts: severe storms (or storms likely) today or tomorrow
   const al = [];
   for (const k of [k0, k0 + 1]) { if (k >= LOOK.days.length) continue; const s = stormAt(k, HERE.lat, HERE.lon);
@@ -153,7 +161,7 @@ function draw(){
   for (let k = k0 + 1; k < Math.min(LOOK.days.length, k0 + 8); k++){
     const y = dayAt(k), M = look(y);
     rows.push(`<div class="d" data-k="${k}"><span class="dn">${wd(y.d)}</span><span class="ic" aria-label="${M.word}">${M.ic}</span>
-      <span class="rn">${y.chance != null ? `<b>${y.chance}%</b>` : ""}${y.mm != null && y.mm >= 0.5 ? ` · ${y.mm < 2 ? "1–2" : Math.round(y.mm)} mm` : ""}</span>
+      <span class="rn">${y.chance != null ? `<b>${y.chance}%</b>` : ""}${y.mm != null && y.mm >= 0.5 ? ` · ${y.mm < 2 ? "1–2" : Math.round(y.mm)} mm` : ""}${y.wind != null ? `<br>💨 ${from(y.dir)} ${Math.round(y.wind)} km/h` : ""}</span>
       <span class="tp">${y.hi != null ? `${Math.round(y.hi)}°<span>${Math.round(y.lo)}°</span>` : ""}</span></div>`);
   }
   $("days").innerHTML = rows.join("") || `<div class="empty">No days to show.</div>`;
@@ -163,12 +171,18 @@ function draw(){
     if (!open) { const y = dayAt(+el.dataset.k); el.insertAdjacentHTML("afterend", `<div class="more">${sentence(y, look(y))}</div>`); }
   });
 }
+// wind: where it blows from, as a compass point, and a plain word for how strong
+const COMPASS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+const from = deg => deg == null ? "" : COMPASS[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+const windWord = k => k < 10 ? "Light" : k < 20 ? "Gentle" : k < 30 ? "Moderate" : k < 40 ? "Fresh" : k < 50 ? "Strong" : "Very strong";
+const arrow = deg => deg == null ? "" : `<span style="display:inline-block;transform:rotate(${deg + 180}deg)" aria-hidden="true">↑</span>`;   // points the way it's blowing
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 
 async function getOM(){
   OM = null;
   const p = new URLSearchParams({latitude: HERE.lat.toFixed(3), longitude: HERE.lon.toFixed(3), timezone: "Australia/Brisbane", forecast_days: 10,
-    daily: "temperature_2m_max,temperature_2m_min,cloud_cover_mean,precipitation_probability_max,wind_gusts_10m_max", current: "temperature_2m"});
+    daily: "temperature_2m_max,temperature_2m_min,cloud_cover_mean,precipitation_probability_max,wind_gusts_10m_max,wind_speed_10m_max,wind_direction_10m_dominant",
+    current: "temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m"});
   try { const r = await fetch("https://api.open-meteo.com/v1/forecast?" + p, {cache: "no-cache"}); if (r.ok) OM = await r.json(); } catch(e){}
 }
 async function setPlace(p, save){
