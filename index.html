@@ -3406,7 +3406,7 @@ function fitMap(){
   if (innerWidth >= 1000 && $("cols")) document.documentElement.style.setProperty("--colH", Math.max(300, Math.round(innerHeight - $("cols").getBoundingClientRect().top - 8)) + "px");
   if (el.classList.contains("full")) { map.invalidateSize(); return; }   // full screen: leave it filling the screen
   if (tab === "wind" || (tab === "outlook" && !aMap())) { el.style.height = ""; return; }   // no map on these
-  if (tab === "outlook" && innerWidth < 1000) { el.style.width = ""; el.style.minHeight = "240px"; el.style.height = Math.round(Math.max(240, innerHeight * 0.58)) + "px"; map.invalidateSize(); return; }
+  if (tab === "outlook" && innerWidth < 1000) { el.style.width = ""; el.style.minHeight = "240px"; el.style.height = Math.round(Math.max(240, innerHeight * 0.44)) + "px"; map.invalidateSize(); return; }   // (smaller, so the buttons and notes under it show too)
   twoCol();
   if (innerWidth >= 1000) {   // a computer: a square map in the left half, as big as the screen height allows
     const top = $("cols").getBoundingClientRect().top + scrollY, half = ($("cols").clientWidth - 16) / 2;
