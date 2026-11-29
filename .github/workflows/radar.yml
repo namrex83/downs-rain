@@ -735,7 +735,7 @@ jobs:
           # finished day (24 hours to 9am), re-done as late reports come in.
           FWO_DIR = "/anon/gen/fwo"
           FWO_TABLES = ["IDQ60367.html", "IDQ60360.html", "IDQ60359.html", "IDQ60366.html", "IDQ60361.html", "IDQ60362.html",
-                        "IDQ60363.html", "IDQ60364.html", "IDQ60365.html"]   # (the last three: the Fitzroy/Dawson side, for the outer ring; any that aren't there are skipped)
+                        "IDQ60363.html"]   # (the last: the Fitzroy/Dawson side, for the outer ring)
           FWO_WORDS = {"rd": "road", "mt": "mount", "ck": "creek", "crk": "creek", "st": "street", "stn": "station", "hw": "", "tw": "",
                        "hg": "", "ds": "", "alert": "", "tm": "", "al": "", "aws": "", "automatic": "", "manual": "", "po": "",
                        "post": "", "office": "", "the": "", "nth": "north", "sth": "south", "upr": "upper", "lwr": "lower"}
@@ -825,7 +825,10 @@ jobs:
                   for grp in {f[3] for f in found}:
                       pts = [f[1] for f in found if f[3] == grp]
                       if len(pts) >= 3:
-                          med[grp] = (float(np.median([p[0] for p in pts])), float(np.median([p[1] for p in pts])), 90)
+                          mlat, mlon = float(np.median([p[0] for p in pts])), float(np.median([p[1] for p in pts]))
+                          # 90 km, or more for a river area that's spread wide (the Dawson's gauges, Injune to Theodore)
+                          spread = float(np.median([math.hypot((p[0] - mlat) * 111, (p[1] - mlon) * 99) for p in pts]))
+                          med[grp] = (mlat, mlon, max(90.0, 2.5 * spread))
                   tl = (float(np.median([f[1][0] for f in found])), float(np.median([f[1][1] for f in found])), 250)
                   dropped = []
                   for name, ll, c, grp in found:
