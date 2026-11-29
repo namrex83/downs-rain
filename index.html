@@ -417,6 +417,7 @@ body.nomarknames .leaflet-tooltip.marktip{display:none}
 .sktbl{width:100%;border-collapse:collapse;font-size:.84rem;margin:6px 0}.sktbl th,.sktbl td{padding:4px 6px;text-align:left;border-bottom:1px solid color-mix(in srgb, var(--ink) 10%, transparent)}
 .sktbl td.n{text-align:right;font-variant-numeric:tabular-nums}.sktbl th.n{text-align:right}
 .sknote{font-size:.76rem;line-height:1.4;color:var(--ink-2)}
+.aiwarn{margin-top:8px;font-size:.8rem;line-height:1.4;background:#fef3c7;color:#713f12;border:1px solid #f59e0b;border-radius:10px;padding:7px 10px}
 .agropriv{font-size:.78rem;line-height:1.35;color:var(--ink-2);background:color-mix(in srgb, #1b7f3b 9%, var(--panel));border-radius:10px;padding:6px 10px;margin:0 0 8px}
 .rdpriv{font-size:.76rem;line-height:1.4;color:var(--ink-2);background:color-mix(in srgb, #1b7f3b 9%, var(--panel));border-radius:10px;padding:6px 10px;margin:4px 0 8px}
 .rdpriv summary{cursor:pointer;list-style:none} .rdpriv summary::-webkit-details-marker{display:none}
@@ -2489,7 +2490,8 @@ function drawRivers(fw){
   $("sumRiv").innerHTML = `🌊 ${sel ? `${rows.length} gauge${rows.length > 1 ? "s" : ""} in this catchment · ` : ""}<b>${nf.length ? `${nf.length} gauge${nf.length > 1 ? "s" : ""} in flood` : "No gauges in flood"}</b>${nf.length ? ` (${nf.slice(0, 2).map(r => shortGauge(g(r, iName))).join(", ")}${nf.length > 2 ? "…" : ""})` : ""}${nr.length ? ` · ${nr.length} rising` : ""}`;
   $("riverWhen").textContent = `Heights in metres on each gauge's own scale, from the Bureau of Meteorology, checked ${new Date(fw.checked.replace("Z", ":00Z")).toLocaleTimeString("en-AU", {timeZone: "Australia/Brisbane", hour: "numeric", minute: "2-digit"})}. ▲ rising ▼ falling.`;
   $("riverKey").innerHTML = `<i class="gdot g4"></i>major <i class="gdot g3"></i>moderate <i class="gdot g2"></i>minor flood <i class="gdot g1"></i>rising, below flood · no dot: steady or falling${RMAP ? " · on the map every gauge has a dot in its rough position, bigger when in flood" : ""}`
-    + (rows.some(r => !estFor(g(r, iName)) && FCOL[g(r, iName)]) ? `<br>🤖 Gauges with no AI line have no past flood record to learn from yet: their readings are being kept (since ${part(Object.values(FCOL).sort()[0].replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3"), {day: "numeric", month: "short"})}) so the AI can learn them as floods come through.` : "");
+    + (rows.some(r => !estFor(g(r, iName)) && FCOL[g(r, iName)]) ? `<br>🤖 Gauges with no AI line have no past flood record to learn from yet: their readings are being kept (since ${part(Object.values(FCOL).sort()[0].replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3"), {day: "numeric", month: "short"})}) so the AI can learn them as floods come through.` : "")
+    + `<div class="aiwarn">⚠️ <b>AI peaks are this site's own estimates, not Bureau forecasts.</b> They're worked out from each gauge's past rises and can be well out, especially for gauges marked 🧪 <b>experimental</b>: those have no long record of their own and are estimated from a neighbouring gauge or a similar creek. Don't make decisions on them: for flooding, always go by the Bureau's official flood warnings and gauge readings, and local council and emergency services.</div>`;
 }
 // Catchment watch: every catchment's ground now, the models' average forecast rain for the next three 10am-to-10am
 // days, and the run-off that would make, day by day (the ground getting wetter as the rain falls). Rated by that run-off

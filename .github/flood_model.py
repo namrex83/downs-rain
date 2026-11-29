@@ -566,7 +566,18 @@ def now():
                     "travel_h": round(lag_mid), "travel_seen": nobs})
     # 3. the rest: just peaked (a rise of 0.3 m+ in the last 60 hours, now falling), rising (with no past case to match),
     #    or no rise expected
+    def despike(pts):
+        """Drop lone bad readings: one over 2 m above or below BOTH the readings just before and after it (in time order),
+        e.g. Millbrook's one 7.21 m between readings of about 2 m (Nov 2026). A real peak, even on a fast creek, has at
+        least one neighbour near it."""
+        pts = sorted(pts)
+        out = [pts[i] for i in range(len(pts))
+               if not (0 < i < len(pts) - 1
+                       and ((pts[i][1] - pts[i - 1][1] > 2 and pts[i][1] - pts[i + 1][1] > 2)
+                            or (pts[i - 1][1] - pts[i][1] > 2 and pts[i + 1][1] - pts[i][1] > 2)))]
+        return out or pts
     def settle(site, pts):
+        pts = despike(pts)
         v, t = max((vv, tt) for tt, vv in pts)
         low = min(vv for tt, vv in pts if tt <= t)
         h = pts[-1][1]
@@ -709,6 +720,7 @@ def now():
         cut10 = hkey(nowt - dt.timedelta(days=10))
         tr_ = {dt.datetime.strptime(k, "%Y%m%d%H"): v for k, v in theirs.items() if int(k) >= cut10}
         mn_ = {dt.datetime.strptime(k, "%Y%m%d%H"): v for k, v in mine.items() if int(k) >= cut10}
+        mn_ = dict(despike(sorted(mn_.items())))
         pts = sorted((t.replace(tzinfo=QLD), v) for t, v in mn_.items() if t.replace(tzinfo=QLD) >= nowt - dt.timedelta(hours=60))
         if pts:
             live[key] = pts
