@@ -104,11 +104,6 @@ jobs:
         timeout-minutes: 4
         run: python -u skillmap.py
 
-      - name: Chance of rain (ECMWF ensemble, about twice a day)
-        continue-on-error: true
-        timeout-minutes: 10
-        run: python -u ensemble.py
-
       - name: Google WeatherNext 3 rain map (about twice a day; last, as it's slow to fetch)
         continue-on-error: true
         timeout-minutes: 8

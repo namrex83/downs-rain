@@ -1,0 +1,39 @@
+name: Chance of rain
+
+# ECMWF's ensemble (51 runs) from Open-Meteo, made into the chance-of-rain map and strip (ensemble.py). Its own job, twice
+# a day after the 00z and 12z ensembles are out, as the ensemble server can be slow to answer.
+on:
+  schedule:
+    - cron: "47 8 * * *"     # 6:47pm Qld
+    - cron: "47 20 * * *"    # 6:47am Qld
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ensemble
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install requests
+      - name: Get the published site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/pages.sh get
+      - name: Chance of rain
+        timeout-minutes: 50
+        run: python -u ensemble.py --force
+      - name: Publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/pages.sh put "Chance of rain $(date -u +%Y-%m-%dT%H:%MZ)"

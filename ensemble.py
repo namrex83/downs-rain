@@ -2,7 +2,8 @@
 Chance of rain, from ECMWF's ensemble: its forecast run 51 times with small changes, and how many of those runs give
 rain. From Open-Meteo's ensemble API (CC BY 4.0), on a half-degree grid over the Downs, SEQ and around.
 
-Run by .github/workflows/forecast.yml, about twice a day (like weathernext.py). Writes data/forecast_ens.json:
+Run by .github/workflows/ensemble.yml, twice a day after ECMWF's ensemble runs are out (its own job, as the
+ensemble server can be slow). Writes data/forecast_ens.json:
   {"run", "made", "model", "members", "lats", "lons", "days",
    "p": {"5": [[chance % per point] per day], "10": ..., "25": ..., "50": ...},     each 10am-to-10am day
    "q": {"10": [[mm x 10] per day], "50": ..., "90": ...},                         the likely range (10th to 90th
@@ -25,8 +26,8 @@ LATS = [round(-24.0 - 0.5 * i, 2) for i in range(15)]      # -24 (Taroom's north
 LONS = [round(147.5 + 0.5 * j, 2) for j in range(14)]      # 147.5 (Roma's west) to 154 (off the coast)
 THRESH = [5, 10, 25, 50]
 SPANS = [3, 7, 9, 15]
-CHUNK = 10                                                 # points per request (each carries 51 runs)
-PAUSE = 8
+CHUNK = 5                                                  # points per request (each carries 51 runs; small, as the server can be slow)
+PAUSE = 4
 EVERY_H = 11
 
 
@@ -35,7 +36,7 @@ def fetch(points):
               "daily": "precipitation_sum", "models": MODEL, "forecast_days": 15, "timezone": "GMT"}
     for attempt in range(3):
         try:
-            r = requests.get(URL, params=params, timeout=120)
+            r = requests.get(URL, params=params, timeout=240)
             if r.status_code == 429:
                 print("  busy, waiting a minute", flush=True)
                 time.sleep(65)
