@@ -3787,6 +3787,10 @@ function namRunning(hourly, t0, t1){
   let c = 0; return [[t0, 0], ...ts.map(t => [t, c += step[t]])];
 }
 // the chart starts where the map's span does (the first forecast day the map has that hasn't finished)
+// before 10am on the 3/7/9/15-day views: the charts also take in the rain still to come before 10am today (from
+// now), in the first day's column and at the start of the running totals - as the map's totals do
+const chartMorning = () => { const q = new Date(Date.now() + 36e5 * 10), today = q.toISOString().slice(0, 10);
+  return !!(F && fSumN && q.getUTCHours() < 10 && fStart >= 1 && F.days[fStart - 1] === today); };
 const chartFirstEnd = (today, beforeTen) => !F ? addDays(today, 1) : F.days[fSumN ? fStart : +$("fDay").value];
 async function namrexForecast(){
   await loadSkill();
@@ -3853,13 +3857,39 @@ function fVals(){
   if (fModel === "chance") return fChVals().map(v => v * 10);   // (x10, like the mm maps' tenths)
   if (!fSumN) { const v = F.mm10[+$("fDay").value], fr = frameFrac(); return fr ? v.map((x, k) => fr[k] < 0 ? 0 : x * fr[k] / 100) : v; }
   const [a, b] = fSpan(), out = new Array(F.mm10[a].length).fill(0);
+  // before 10am: the rain day ending at 10am today isn't counted, but the part of it still to come (now to 10am) is
+  const pre = morningPart();
   if (F.parts) {   // Median: each model's own total over the span (the models that reach every day of it), then their median
     const ms = Object.keys(F.parts[a]).filter(m => F.parts.slice(a, b).every(p => p[m]));
     const tot = ms.map(m => { const t = new Array(out.length).fill(0); for (let d = a; d < b; d++) F.parts[d][m].forEach((v, k) => t[k] = v == null || t[k] == null ? null : t[k] + v); return t; });   // null: outside that model's area
-    if (tot.length) { for (let k = 0; k < out.length; k++) out[k] = med3(tot, k); return out; }
+    if (tot.length) { for (let k = 0; k < out.length; k++) out[k] = med3(tot, k) + (pre ? pre[k] : 0); return out; }
   }
   for (let d = a; d < b; d++) F.mm10[d].forEach((v, k) => out[k] += v);
+  if (pre) pre.forEach((v, k) => out[k] += v);
   return out;
+}
+// the share of a rain day's rain (per map point, 0-1) still to come from now: the timing figures' 3-hour blocks
+// (10am-1pm ... 7am-10am) after now, and the rest of the block we're in
+function restOfDay(d){
+  if (!(FRAC || FAUS)) return null;
+  const di = FRAC ? FRAC.days.indexOf(d) : -1, da = FAUS ? FAUS.days.indexOf(d) : -1;
+  if (di < 0 && da < 0) return null;
+  const q = new Date(Date.now() + 36e5 * 10), pos = ((q.getUTCHours() + 14) % 24 + q.getUTCMinutes() / 60) / 3;   // blocks since 10am yesterday
+  const cur = Math.min(7, Math.floor(pos)), part = 1 - (pos - cur);
+  const keep = fFrame, keepDay = fFrameDay, out = new Float32Array(F.lats.length * F.lons.length);
+  try { fFrameDay = d;
+    for (let b = cur; b < 8; b++){ fFrame = b; const f = frameFrac(d); if (!f) return null; const w = b === cur ? part : 1;
+      for (let k = 0; k < out.length; k++) out[k] += (f[k] < 0 ? 12.5 : f[k]) * w / 100; }
+  } finally { fFrame = keep; fFrameDay = keepDay; }
+  return out;
+}
+// before 10am on the 3/7/9/15-day totals: the rain still to come in the day ending at 10am today (mm x 10 per point)
+function morningPart(){
+  if (!F || !fSumN || fModel === "chance") return null;
+  const q = new Date(Date.now() + 36e5 * 10), today = q.toISOString().slice(0, 10);
+  if (q.getUTCHours() >= 10 || fStart < 1 || F.days[fStart - 1] !== today) return null;
+  const rest = restOfDay(today); if (!rest) return null;
+  const v = F.mm10[fStart - 1]; return Array.from(v, (x, k) => x * rest[k]);
 }
 function fSample(vals, lat, lon){
   const nr = F.lats.length, nc = F.lons.length, step = F.lats[0] - F.lats[1];
@@ -3912,7 +3942,8 @@ function fReadTap(){
   if (tab !== "fc" || !tapAt || !F) return;
   const v = fSample(fVals(), tapAt.lat, tapAt.lng), where = `${tapAt.lat.toFixed(2)}°, ${tapAt.lng.toFixed(2)}°`;
   const [a, b] = fSumN ? fSpan() : [+$("fDay").value, +$("fDay").value + 1];
-  const when = `10am ${span(addDays(F.days[a], -1), F.days[b - 1]).replace(" – ", " – 10am ")}${fSumN ? ` (${b - a} day${b - a === 1 ? "" : "s"}${b - a < fSumN ? ", all this model run covers" : ""})` : ""}`;
+  const morn = fSumN && morningPart();
+  const when = `${morn ? "now" : "10am " + span(addDays(F.days[a], -1), F.days[b - 1]).split(" – ")[0]} – 10am ${span(addDays(F.days[a], -1), F.days[b - 1]).split(" – ").pop()}${fSumN ? ` (${b - a} day${b - a === 1 ? "" : "s"}${morn ? ", plus the rest of this morning to 10am" : ""}${b - a < fSumN ? ", all this model run covers" : ""})` : ""}`;
   setPin(v == null ? "Outside" : `${fmt(v)} mm`);
   if (fModel === "chance") {
     $("fTap").innerHTML = v == null || v < 0 ? `No chance-of-rain figures at ${where} (outside its area).`
@@ -4225,7 +4256,7 @@ function fChartDrawBars(){
   const tot = {};
   for (const m of models){
     const last = hourly[m][hourly[m].length - 1][0];
-    tot[m] = [...Array(nD)].map((_, k) => { const a = t0 + k * 86400, b = a + 86400;
+    tot[m] = [...Array(nD)].map((_, k) => { const a = k === 0 && chartMorning() ? Date.now() / 1000 : t0 + k * 86400, b = t0 + (k + 1) * 86400;
       return last >= b - 3 * 3600 ? hourly[m].reduce((s, [t, mm]) => t > a && t <= b ? s + mm : s, 0) : null; });
   }
   const shown = models.filter(m => tot[m].some(v => v != null));
@@ -4323,7 +4354,7 @@ function fChartDrawHourly(){
   const models = Object.keys(hourly).sort((a, b) => (H_IDS[a] ? 1 : 0) - (H_IDS[b] ? 1 : 0));   // the page's three on top
   const vals = {};
   for (const m of models){
-    const out = []; let tot = 0, block = null, bsum = 0;
+    const out = []; let tot = cum && chartMorning() ? hourly[m].reduce((s2, [t, mm]) => t > Date.now() / 1000 && t <= t0 ? s2 + mm : s2, 0) : 0, block = null, bsum = 0;
     for (const [t, mm] of hourly[m]){
       if (t <= t0 || t > t1) continue;
       if (cum){ tot += mm; out.push([t, tot]); continue; }
@@ -4545,6 +4576,11 @@ async function startForecast(){
   fStart = Math.max(0, first);
   $("fDay").value = keep && F.days.includes(keep) ? String(F.days.indexOf(keep)) : String(fStart);   // switching model keeps the chosen day
   fSetSum(fSumN, true);
+  // the timing figures, for the rest of this morning's rain on the totals (before 10am); the map is redrawn once they're in
+  if (FRAC === undefined || FAUS === undefined) (async () => {
+    if (FRAC === undefined) { FRAC = null; try { FRAC = await getJSON("data/om_frac.json"); } catch(e){} }
+    if (FAUS === undefined) { FAUS = null; try { FAUS = await getJSON("data/frac_aus.json"); } catch(e){} }
+    if (morningPart()) fDraw(); })();
   const run = new Date(F.run.replace(/T(\d\d)Z/, "T$1:00:00Z"));
   if (fModel === "avg") $("fInfo").textContent = `${F.model}: at each spot the middle one of the models (with four, halfway between the middle two), so one model far wetter or drier than the others can't pull the map its way (an average can). All of them for the first ${F.used.filter(u => u.length >= 3).length} days, then halfway between ${F.used.length && F.used[F.used.length - 1].length === 2 ? F.used[F.used.length - 1].map(m => F_NAME[m]).join(" and ") : "the rest"}. For several days, each model's own total is worked out first and the middle total shown. Newest run ${new Date(F.run.replace(/T(\d\d)Z/, "T$1:00:00Z")).toLocaleString("en-AU", {timeZone: "Australia/Brisbane", weekday: "short", day: "numeric", month: "short", hour: "numeric"})} Qld time.`;
   else if (fModel === "namrex") $("fInfo").innerHTML = namInfo();
@@ -5608,9 +5644,9 @@ const FR_CLOCK = ["10am", "1pm", "4pm", "7pm", "10pm", "1am", "4am", "7am", "10a
 const fDayNow = () => F && !fSumN ? F.days[+$("fDay").value] : null;
 function frameLabel(){ const d = fDayNow(); return d && fFrame != null && fFrameDay === d && (FRAC || FAUS) ? `${FR_CLOCK[fFrame]}–${FR_CLOCK[fFrame + 1]} ${wd(fFrame < 5 ? addDays(d, -1) : d)} ${part(fFrame < 5 ? addDays(d, -1) : d, {month: "short"})}` : ""; }
 let FRMAP = null;   // for the current model grid: where each of its points is in om_frac.json (-1: outside)
-function frameFrac(){
+function frameFrac(dd){   // dd: a given day (otherwise the Daily view's day, with a block picked)
   // each map point: the seven-model timing inside the Downs/SEQ box, GFS's everywhere else in Australia
-  const d = fDayNow(); if (!d || fFrame == null || fFrameDay !== d || !(FRAC || FAUS)) return null;
+  const d = dd || fDayNow(); if (!d || fFrame == null || (!dd && fFrameDay !== d) || !(FRAC || FAUS)) return null;
   const di = FRAC ? FRAC.days.indexOf(d) : -1, da = FAUS ? FAUS.days.indexOf(d) : -1;
   if (di < 0 && da < 0) return null;
   if (!FRMAP || FRMAP.F !== F){
