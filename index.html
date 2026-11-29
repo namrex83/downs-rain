@@ -1235,7 +1235,7 @@ const OVERLAY_OPACITY = 0.6; // see-through level for the forecast rain layer
 let rainOpacity = OVERLAY_OPACITY;
 try { const o = parseFloat(localStorage.getItem("rainOpacity")); if (o >= 0.2 && o <= 1) rainOpacity = o; } catch(e){}
 $("op").value = $("cOp").value = rainOpacity;
-$("op").oninput = $("cOp").oninput = e => { rainOpacity = +e.target.value; $("op").value = $("cOp").value = rainOpacity; if (overlay) overlay.setOpacity(rainOpacity);
+$("op").oninput = $("cOp").oninput = e => { rainOpacity = +e.target.value; $("op").value = $("cOp").value = rainOpacity; if (overlay) overlay.setOpacity(rainOpacity); if (outerLayer) outerLayer.setOpacity(rainOpacity);
   try { localStorage.setItem("rainOpacity", rainOpacity); } catch(e){} };
 const rainDay = end => span(addDays(end, -1), end);
 const runningEnd = () => { const t = new Date(Date.now() + 10 * 3600e3); if (t.getUTCHours() >= 9) t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };   // Queensland time
@@ -2638,6 +2638,8 @@ async function draw(){
   const [s,w,n,e] = meta.bounds;
   if (overlay) map.removeLayer(overlay);
   overlay = L.imageOverlay(img, [[s,w],[n,e]], {opacity: rainOpacity, interactive:false}).addTo(map);
+  overlay.on("remove", () => { if (outerLayer) { map.removeLayer(outerLayer); outerLayer = null; } OUTM = null; });
+  if (!past && !silo && !season && !week) drawOuter(day, myDraw);
   $("tap").textContent = "Tap the map to read the rainfall at any spot.";
   radarHealth(today ? meta : null);
   if (prov){
@@ -3060,7 +3062,35 @@ const unusedNote = g => g.some(x => !x.unplaced && unused(x)) ? `<tfoot><tr><td 
 const pctDiff = (g, r) => g == null || r == null || g < 0.5 ? "–" : (d => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d) + "%")(Math.round((r - g) / g * 100));
 const stat = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
 
+// The outer ring (data/outer/, from the radar job): past the main map's edge, the Taroom radar's area (Taroom,
+// Theodore, Injune, Roma's north) in about 4 km squares, gauge-corrected the same way. Drawn for a single day or the
+// running total, under the main map; tap-to-read falls back to it outside the main map.
+let OUTM = null, outerLayer = null;
+async function drawOuter(d, n){
+  if (outerLayer) { map.removeLayer(outerLayer); outerLayer = null; } OUTM = null;
+  let m; try { m = await getJSON(`data/outer/${d}.json`); } catch(e){ return; }
+  if (n !== draw.n || !overlay || !map.hasLayer(overlay) || !m.bounds) return;
+  if (d === "today" && meta && m.date && meta.date && m.date !== meta.date) return;
+  OUTM = m;
+  const img = `data/outer/${d === "today" ? (m.provisional && mode !== "raw" ? "today_corr" : "today") : (mode === "raw" ? d + "_radar" : d)}.png` + bust();
+  const [s, w, nn, e] = m.bounds;
+  outerLayer = L.imageOverlay(img, [[s, w], [nn, e]], {opacity: rainOpacity, interactive: false}).addTo(map);
+  outerLayer.bringToBack();
+  if (tapAt && tab === "rain") readTap();
+}
+function gridAt(m, lat, lon){
+  const [s,w,n,e] = m.bounds, merc = a => Math.log(Math.tan(Math.PI/4 + a*Math.PI/360));
+  const fx = (lon - w)/(e - w), fy = (merc(n) - merc(lat))/(merc(n) - merc(s));
+  if (fx<0||fx>=1||fy<0||fy>=1) return null;
+  const grid = (mode === "raw" && m.grid_raw && m.source !== "SILO") ? m.grid_raw : m.grid;
+  const v = grid[Math.floor(fy*m.grid_h)*m.grid_w + Math.floor(fx*m.grid_w)];
+  return v < 0 ? null : v/10;
+}
 function valueAt(lat, lon){
+  const v = valueMain(lat, lon);
+  return v == null && OUTM && OUTM.grid && outerLayer ? gridAt(OUTM, lat, lon) : v;
+}
+function valueMain(lat, lon){
   if (!meta || !meta.grid) return null;
   const [s,w,n,e] = meta.bounds, merc = a => Math.log(Math.tan(Math.PI/4 + a*Math.PI/360));
   const fx = (lon - w)/(e - w), fy = (merc(n) - merc(lat))/(merc(n) - merc(s));

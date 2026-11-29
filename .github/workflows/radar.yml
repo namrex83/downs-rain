@@ -84,6 +84,7 @@ jobs:
           import ftplib
           import io
           import json
+          import contextlib
           import hashlib
           import math
           import os
@@ -733,7 +734,8 @@ jobs:
           # than none). Used like the other gauges: through the day (since 9am, the rain it caught) and for each
           # finished day (24 hours to 9am), re-done as late reports come in.
           FWO_DIR = "/anon/gen/fwo"
-          FWO_TABLES = ["IDQ60367.html", "IDQ60360.html", "IDQ60359.html", "IDQ60366.html", "IDQ60361.html", "IDQ60362.html"]
+          FWO_TABLES = ["IDQ60367.html", "IDQ60360.html", "IDQ60359.html", "IDQ60366.html", "IDQ60361.html", "IDQ60362.html",
+                        "IDQ60363.html", "IDQ60364.html", "IDQ60365.html"]   # (the last three: the Fitzroy/Dawson side, for the outer ring; any that aren't there are skipped)
           FWO_WORDS = {"rd": "road", "mt": "mount", "ck": "creek", "crk": "creek", "st": "street", "stn": "station", "hw": "", "tw": "",
                        "hg": "", "ds": "", "alert": "", "tm": "", "al": "", "aws": "", "automatic": "", "manual": "", "po": "",
                        "post": "", "office": "", "the": "", "nth": "north", "sth": "south", "upr": "upper", "lwr": "lower"}
@@ -748,7 +750,7 @@ jobs:
 
           def fwo_positions(src):
               """{name key: (lat, lon)} from the Bureau's station list for the area, kept a week in state/fwo_pos.json."""
-              p = os.path.join(STATE, "fwo_pos.json")
+              p = os.path.join(STATE, "fwo_pos2.json")   # (2: the wider area, out to Taroom's radar)
               try:
                   c = json.load(open(p))
                   if time.time() - c["t"] < 7 * 86400:
@@ -763,7 +765,7 @@ jobs:
                   if not m:
                       continue
                   lat, lon = float(m.group(4)), float(m.group(5))
-                  if not (-31 < lat < -24 and 147 < lon < 154):
+                  if not (-31 < lat < -22.8 and 146.5 < lon < 154):
                       continue
                   k, is_open = fwo_key(m.group(2)), m.group(3) == ".."
                   if k not in pos or (is_open and k not in still):
@@ -837,6 +839,7 @@ jobs:
                               days.setdefault(d, {})[name] = num(x)
                       if num(c[8]) is not None:
                           today[name] = num(c[8])
+                  log(f"  {tbl}: {len(found) - len(dropped)} gauge(s) placed")
                   if dropped:
                       log(f"  {tbl}: left out (same name as a station elsewhere): {', '.join(dropped[:12])}")
               FWO = {"days": days, "today": today, "day_now": day_now, "pos": places}
@@ -864,6 +867,86 @@ jobs:
                       continue
                   out.append({"name": name, "lat": lat, "lon": lon, "mm": round(mm, 1), "source": "BOM flood"})
               return out
+
+
+          # ---------------------------------------------------------------- the outer ring (Taroom's area, about 4 km squares)
+          # Past the edge of the main map (the Toowoomba radar's 256 km circle), out to the Taroom radar's: Taroom, Theodore,
+          # Injune, Roma's north and Eidsvold. The Taroom radar's total on a coarser grid centred on Taroom, gauge-corrected the
+          # same way as the main map, published as data/outer/<day>.json and .png (and today's running total). The main map
+          # covers everything inside its circle; the outer ring is only drawn outside it.
+          OUTER_N = 128   # cells across Taroom's 512 km square: 4 km each
+          OUTER_W = 768   # map image width (pixels)
+          MAIN_GEOM = None   # the main map's (lat, lon, range): set the first time grid_at is used
+
+
+          @contextlib.contextmanager
+          def grid_at(lat, lon, rng):
+              """For the code inside: the 'radar grid' is centred on (lat, lon) with half-width rng km, so ll_to_px, bounds,
+              to_mercator and correct work on the outer ring's grid just as on the main one."""
+              global RADAR_LAT, RADAR_LON, RANGE_KM, MAIN_GEOM
+              old = (RADAR_LAT, RADAR_LON, RANGE_KM)
+              MAIN_GEOM = MAIN_GEOM or old
+              RADAR_LAT, RADAR_LON, RANGE_KM = lat, lon, rng
+              try:
+                  yield
+              finally:
+                  RADAR_LAT, RADAR_LON, RANGE_KM = old
+
+
+          def outer_radar(day, win):
+              """Taroom's rain for the day (or so far) on the outer grid, and the minutes it covers; (None, 0) if none."""
+              o, p = win.get("tr"), accum_tr_path(day)
+              if not o or not o.get("minutes") or not os.path.exists(p):
+                  return None, 0
+              a = np.load(p).astype(np.float32)
+              f = a.shape[0] // OUTER_N
+              a = a[:f * OUTER_N, :f * OUTER_N].reshape(OUTER_N, f, OUTER_N, f).mean(axis=(1, 3))
+              return a, o["minutes"]
+
+
+          def outer_merc(field, w, smooth=False):
+              """The outer field on a Web Mercator grid (inside grid_at), with the main map's circle cut out."""
+              m = to_mercator(field, w, smooth)
+              s, w_, n_, e = bounds()
+              h = m.shape[0]
+              merc = lambda lat: math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+              mys = merc(n_) - (np.arange(h) + 0.5) / h * (merc(n_) - merc(s))
+              lats = np.degrees(2 * np.arctan(np.exp(mys)) - math.pi / 2)
+              lons = w_ + (np.arange(m.shape[1]) + 0.5) / m.shape[1] * (e - w_)
+              LON, LAT = np.meshgrid(lons, lats)
+              lat0, lon0, rng0 = MAIN_GEOM
+              d = np.hypot((LON - lon0) * 111.32 * math.cos(math.radians(lat0)), (LAT - lat0) * 110.57)
+              m[d < rng0 - 1.0] = np.nan   # (a km of overlap, so no gap shows between the two)
+              return m
+
+
+          def write_outer(name, radar, gauges, cover, info):
+              """data/outer/<name>.json and .png (and _radar.png for a finished day; today_corr.png for today's running total)."""
+              out_dir = os.path.join(DATA, "outer")
+              os.makedirs(out_dir, exist_ok=True)
+              with grid_at(TR_LAT, TR_LON, TR_RANGE_KM):
+                  k = km_per_px(OUTER_N)
+                  near = []
+                  for g in gauges:
+                      if g.get("lat") is None or g.get("ignored"):
+                          continue
+                      c, r = ll_to_px(g["lat"], g["lon"], OUTER_N)
+                      if 0 <= c < OUTER_N and 0 <= r < OUTER_N and math.hypot(c - OUTER_N / 2, r - OUTER_N / 2) * k < RANGE_KM * 0.97:
+                          near.append({kk: g[kk] for kk in ("name", "lat", "lon", "mm", "source") if kk in g})
+                  field = correct(radar, near, cover)[0] if near else radar
+                  used = sum(1 for g in near if not g.get("ignored"))
+                  enc = lambda m: np.where(np.isnan(m), -1, np.round(m * 10)).astype(int)
+                  corr_m, rad_m = outer_merc(field, OUTER_N), outer_merc(radar, OUTER_N)
+                  today = name == "today"
+                  colourise(outer_merc(field, OUTER_W, True)).save(os.path.join(out_dir, f"{name}_corr.png" if today else f"{name}.png"), optimize=True)
+                  colourise(outer_merc(radar, OUTER_W, True)).save(os.path.join(out_dir, f"{name}.png" if today else f"{name}_radar.png"), optimize=True)
+                  s, w, n_, e = bounds()
+              meta = {**info, "bounds": [s, w, n_, e], "grid_w": int(corr_m.shape[1]), "grid_h": int(corr_m.shape[0]),
+                      "grid": enc(corr_m).flatten().tolist(), "grid_raw": enc(rad_m).flatten().tolist(),
+                      "coverage_pct": round(100 * min(1.0, cover)), "gauges_used": used, "provisional": today and bool(near)}
+              with open(os.path.join(out_dir, f"{name}.json"), "w") as f:
+                  json.dump(meta, f, separators=(",", ":"))
+              log(f"  outer ring {name}: {round(100 * min(1.0, cover))}% of the time, {used} gauge(s), most {float(np.nanmax(field)):.0f} mm")
 
 
           def write_health(st, now):
@@ -1517,6 +1600,7 @@ jobs:
               raw = enc(accum)
               out = {"date": day, "bounds": list(bounds()), **info, "grid_w": int(raw.shape[1]), "grid_h": int(raw.shape[0]),
                      "grid": raw.flatten().tolist()}
+              gauges = []
               try:
                   mine = read_my_gauges(day)
                   gauges = drop_marked(fetch_bom_gauges(day, positions) + usable(mine), mine)
@@ -1536,6 +1620,7 @@ jobs:
               with open(os.path.join(DATA, "today.json"), "w") as f:
                   json.dump(out, f, separators=(",", ":"))
               update_index(None)
+              return gauges
           
           
           def estimate_motion(src, names):
@@ -1866,11 +1951,18 @@ jobs:
                       save_radar_total(day, radar)
                       write_outputs(day, radar, field, meta)
                       try:
+                          ro, rmin = outer_radar(day, win)
+                          if ro is not None:
+                              write_outer(day, ro, gauges, rmin / 1440, {"date": day, "frames": win["tr"]["frames"]})
+                      except Exception as e:
+                          log(f"  outer ring skipped: {e}")
+                      try:
                           write_hail(day, day, win["n"])
                       except Exception as e:
                           log(f"  hail cores skipped: {e}")
                       st["done"] = (st["done"] + [day])[-14:]
-                      for f in ("today.png", "today_corr.png", "today.json", os.path.join("hail", "today.json")):      # the running map belongs to the day just finished
+                      for f in ("today.png", "today_corr.png", "today.json", os.path.join("hail", "today.json"),
+                                os.path.join("outer", "today.png"), os.path.join("outer", "today_corr.png"), os.path.join("outer", "today.json")):      # the running map belongs to the day just finished
                           try:
                               os.remove(os.path.join(DATA, f))
                           except OSError:
@@ -1919,9 +2011,16 @@ jobs:
                           merged = merged_radar(cur, w)
                           so_far = max(1.0, (now - (window_end_utc(cur) - dt.timedelta(days=1))).total_seconds() / 60)
                           cover = min(1.0, (w["minutes"] + max(w.get("g", {}).get("minutes", 0), w.get("gt", {}).get("minutes", 0))) / so_far)
-                          write_today(cur, merged,
-                                      {"frames": w["frames"], "as_of": (now + TZ_OFFSET).strftime("%H:%M"), "coverage_pct": round(100 * cover)},
-                                      positions, cover)
+                          tg = write_today(cur, merged,
+                                           {"frames": w["frames"], "as_of": (now + TZ_OFFSET).strftime("%H:%M"), "coverage_pct": round(100 * cover)},
+                                           positions, cover)
+                          try:
+                              ro, rmin = outer_radar(cur, w)
+                              if ro is not None:
+                                  write_outer("today", ro, tg or [], min(1.0, rmin / so_far),
+                                              {"date": cur, "frames": w["tr"]["frames"], "as_of": (now + TZ_OFFSET).strftime("%H:%M")})
+                          except Exception as e:
+                              log(f"  outer ring skipped: {e}")
                           try:
                               note_rain(cur, merged)
                           except Exception as e:
