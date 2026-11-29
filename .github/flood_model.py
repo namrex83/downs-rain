@@ -587,14 +587,26 @@ def now():
     # 3. the rest: just peaked (a rise of 0.3 m+ in the last 60 hours, now falling), rising (with no past case to match),
     #    or no rise expected
     def despike(pts):
-        """Drop lone bad readings: one over 2 m above or below BOTH the readings just before and after it (in time order),
-        e.g. Millbrook's one 7.21 m between readings of about 2 m (Nov 2026). A real peak, even on a fast creek, has at
-        least one neighbour near it."""
+        """Drop short bursts of bad readings: one to three readings (over 6 hours at most) all over 2 m above or below
+        BOTH the reading just before and the one just after, where those two agree (within a metre) and the one after
+        comes within 12 hours. E.g. Millbrook's one 7.21 m between readings of about 0.4 m, Canal Creek at Torridon's
+        two of 6.6 m between 0.75s (Nov 2026). A real peak, even on a fast creek, has readings leading up to it."""
         pts = sorted(pts)
-        out = [pts[i] for i in range(len(pts))
-               if not (0 < i < len(pts) - 1
-                       and ((pts[i][1] - pts[i - 1][1] > 2 and pts[i][1] - pts[i + 1][1] > 2)
-                            or (pts[i - 1][1] - pts[i][1] > 2 and pts[i + 1][1] - pts[i][1] > 2)))]
+        bad = set()
+        for i in range(1, len(pts) - 1):
+            for k in (1, 2, 3):
+                j = i + k   # the reading after the run
+                if j >= len(pts) or i in bad:
+                    break
+                run, before, after = pts[i:j], pts[i - 1][1], pts[j][1]
+                if (run[-1][0] - run[0][0]).total_seconds() > 6 * 3600 or (pts[j][0] - run[-1][0]).total_seconds() > 12 * 3600:
+                    continue
+                if abs(before - after) > 1.0:
+                    continue
+                if all(v - before > 2 and v - after > 2 for _, v in run) or all(before - v > 2 and after - v > 2 for _, v in run):
+                    bad.update(range(i, j))
+                    break
+        out = [p_ for n_, p_ in enumerate(pts) if n_ not in bad]
         return out or pts
     def settle(site, pts):
         pts = despike(pts)
