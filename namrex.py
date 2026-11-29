@@ -41,7 +41,7 @@ GRID_MODELS = {"gfs": "forecast_gfs.json", "ecmwf": "forecast.json", "aifs": "fo
                "wn3": "forecast_wn3.json"}                   # wn3: Google DeepMind's WeatherNext 3 (half-degree grid)
 OM_IDS = {"gfs": "gfs_seamless", "ecmwf": "ecmwf_ifs025", "aifs": "ecmwf_aifs025_single", "bom_access_global": "bom_access_global",
           "ukmo_seamless": "ukmo_seamless", "icon_seamless": "icon_seamless", "jma_seamless": "jma_seamless", "wn3": "google_weathernext3_ensemble_mean"}
-OM_LEAD = {"A": 1, "B": 2, "C": 4}                        # previous_dayN for each lead bucket
+OM_LEAD = {"A": 1, "B": 2, "C": 4, "D": 7}                # previous_dayN for each lead bucket (D: a week ahead, for the scorecard map)
 KEEP_DAYS = 75
 WINDOW = 45                                               # days of scores the weights are worked out from
 K_SHRINK = 8                                              # rain days before the scores count as much as equal weights
@@ -68,6 +68,11 @@ def today_qld():
 
 def bucket(hours):
     return "A" if hours <= 48 else "B" if hours <= 96 else "C"
+
+
+def long_bucket(hours):
+    """Also kept for the scorecard map (skillmap.py), not the weights: D = about a week ahead, E = about two weeks."""
+    return "D" if 156 <= hours < 180 else "E" if 312 <= hours < 360 else None
 
 
 # ------------------------------------------------------------------ observed rain
@@ -159,8 +164,9 @@ def archive():
                 continue
             slot = arc["days"].setdefault(d, {}).setdefault(m, {})
             # the latest run that's still in this lead bucket stands for it
-            if b not in slot or slot[b]["run"] <= f["run"]:
-                slot[b] = {"run": f["run"], "v": vals}
+            for bb in (b, long_bucket(hours)):
+                if bb and (bb not in slot or slot[bb]["run"] <= f["run"]):
+                    slot[bb] = {"run": f["run"], "v": vals}
     cut = (today_qld() - dt.timedelta(days=KEEP_DAYS)).isoformat()
     arc["days"] = {d: v for d, v in arc["days"].items() if d >= cut}
     jsave(ARCHIVE, arc)

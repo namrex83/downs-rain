@@ -16,7 +16,8 @@ Two sources, the same as the Namrex weights (namrex.py):
 Namrex AI is the models blended with today's Namrex weights (data/skill.json), so it is how the blend would have done.
 
 Output: {"made", "lats", "lons", "models": [...], "sq": {model: {lead: [[right, counted, over] per square]}}}, squares
-row by row from the north-west, lead A = forecast made 1-2 days before, B = 3-4 days, C = 5+ days.
+row by row from the north-west, lead A = forecast made 1-2 days before, B = 3-4 days, C = 5+ days, D = about a week,
+E = about two weeks (the site's own maps only: GFS, ECMWF AI and Google AI go that far).
 """
 import datetime as dt
 import json
@@ -77,13 +78,13 @@ def main():
         ob = [nx.obs_at(o, la, lo) for la, lo in pts]
         if sum(v is not None for v in ob) < 20:
             continue
-        for b in "ABC":
+        for b in "ABCDE":
             fc = {m: models[m][b]["v"] for m in models if b in models[m]}
             for m, v in fc.items():
                 arc_done.add((m, b, d))
                 for i, x in enumerate(v):
                     add(acc, (m, b, i), x / 10, ob[i])
-            w = (skill.get("map", {}).get(b, {}) or {}).get("w") or {}
+            w = (skill.get("map", {}).get(b if b in "ABC" else "C", {}) or {}).get("w") or {}   # (D, E: the 5+ day weights)
             w = {m: x for m, x in w.items() if m in MAP_MODELS}
             if w and fc:
                 for i in range(len(pts)):
@@ -109,9 +110,9 @@ def main():
         so, sf = day.get("so"), day.get("sf")
         if not so or not sf:
             continue
-        for b in "ABC":
+        for b in "ABCDE":
             fc = {m: sf[m][b] for m in sf if b in sf[m]}
-            w = (skill.get("chart", {}).get(b, {}) or {}).get("w") or {}
+            w = (skill.get("chart", {}).get(b if b in "ABC" else "C", {}) or {}).get("w") or {}
             if w:
                 fc_n = [blend({m: fc[m][j] if m in fc else None for m in w}, w) for j in range(len(spots))]
                 if ("namrex", b, d) not in arc_done:
@@ -134,7 +135,7 @@ def main():
     sq = {}
     for m in models:
         sq[m] = {}
-        for b in "ABC":
+        for b in "ABCDE":
             sq[m][b] = [[round(x, 1) for x in acc.get((m, b, i), [0, 0, 0])] if i is not None else [0, 0, 0] for i in order]
     days_arc = sorted({k[2] for k in arc_done})
     days_hist = sorted(d for d, v in (hp.get("days") or {}).items() if v.get("sf"))
