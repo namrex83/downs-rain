@@ -746,6 +746,11 @@ def now():
             live[key] = pts
         fits = []
         below = pos.get(nm, 0) > pos.get(name_of(up), 0)
+        if nm in pos and name_of(up) in pos and not below:
+            # this gauge is upstream of the one it's matched with: that one's coming peak is water that has already
+            # passed here, so it can't tell this gauge's peak (Murrays Bridge "7.85 m" from Elbow Valley, Nov 2026):
+            # just what the gauge is doing (below)
+            continue
         sign = 1 if below else -1
         trav_seen, n_seen = learn_travel(name_of(up), nm, below)
         g1, g2 = gpos.get(nm), gpos.get(name_of(up))
