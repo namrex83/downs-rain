@@ -1574,7 +1574,7 @@ function gaugeOutlook(name){
   const pk = FW && FW.peaks ? Object.entries(FW.peaks).find(([k]) => name === k || name.startsWith(k + " ") || name.startsWith(k + " (")) : null;
   if (pk) { const v = pk[1];
     out.push(v.past ? `🔺 <b>BOM: peaked at ${v.h.toFixed(2)} m</b> ${v.when}` : `🔺 <b>BOM forecast: around ${v.h.toFixed(2)} m</b> ${v.when}`); }
-  const e = estFor(name); if (e) out.push(estTxt(e, true));
+  const e = pk && !pk[1].past ? null : estFor(name); if (e) out.push(estTxt(e, true));   // (a Bureau forecast: the AI's isn't shown)
   const h = RHIST[name];
   if (h && h.length >= 2) {
     const last = h[h.length - 1], back = h.filter(p => p[0] <= last[0] - 150).pop() || h[0];   // about 3 hours back (at least 2.5)
@@ -2451,7 +2451,9 @@ function drawRivers(fw){
   const top = sel ? rows : rows.filter(r => flood(r) || (rising(r) && local(r)) || KEY_GAUGES.test(g(r, iName))).sort((a, b) => flood(b) - flood(a) || rising(b) - rising(a));
   const rest = rows.filter(r => !top.includes(r));
   const anyAI = rows.some(r => estFor(g(r, iName)));   // the AI column only when there's an estimate to show
-  function aiCell(r){ if (!anyAI) return ""; const e = estFor(g(r, iName));
+  const bomFcFor = nm => { const pk = fw.peaks ? Object.entries(fw.peaks).find(([k]) => nm === k || nm.startsWith(k + " ") || nm.startsWith(k + " (")) : null; return pk && !pk[1].past; };
+  function aiCell(r){ if (!anyAI) return ""; if (bomFcFor(g(r, iName))) return `<td class="n aicol ai-quiet"><small>see BOM forecast</small></td>`;
+    const e = estFor(g(r, iName));
     if (e && e.exp && !aiCell.inner) { aiCell.inner = true; try { return aiCell(r).replace(/<\/td>$/, `<br><small>🧪 exp.</small></td>`); } finally { aiCell.inner = false; } }
     if (!e) return `<td class="n aicol ai-quiet">${FCOL[g(r, iName)] ? "<small>learning</small>" : ""}</td>`;
     if (e.later) return `<td class="n aicol ai-quiet"><small>${e.nofit ? "rise expected" : "wave due"}<br>${whenTxt(e.later.t_mid)}</small></td>`;
@@ -2466,8 +2468,10 @@ function drawRivers(fw){
   $("rivers").innerHTML = asLines ? "" : head + `<tbody>${(sel ? rows : top).map(tr).join("")}</tbody>`;
   setTimeout(tubeFit, 0);
   $("riverTube").innerHTML = asLines ? tubeDiagram(rows, r => g(r, iName), r => {   // a picked catchment: as a line diagram
-    const nm = g(r, iName), u = plotOf(nm), e = estFor(nm), L = lvl(r);
+    const nm = g(r, iName), u = plotOf(nm), L = lvl(r);
     const pk = fw.peaks ? Object.entries(fw.peaks).find(([k]) => nm === k || nm.startsWith(k + " ") || nm.startsWith(k + " (")) : null;
+    // where the Bureau has its own forecast for this gauge, that's the one to go by: the AI's peak isn't shown beside it
+    const bomFc = pk && !pk[1].past, e = bomFc ? null : estFor(nm);
     const place = nm.includes(" at ") ? nm.split(" at ").slice(1).join(" at ") : nm;
     // the worst flood class the AI or the Bureau expects here in the next 2 days (for the rail map's warning dot)
     const soon = [];
@@ -2478,6 +2482,7 @@ function drawRivers(fw){
     return {lvl: L, exp, html: `<div class="tsn">${u ? `<a class="bomplot" href="${u}" target="_blank" rel="noopener" title="The Bureau's river height graph for this gauge">${place} <span aria-hidden="true">↗</span></a>` : place}</div>
       <div class="tsv"><b>${g(r, iH)}</b> m ${rising(r) ? '<span class="up">▲ rising</span>' : /falling/i.test(g(r, iT)) ? '<span class="dn">▼ falling</span>' : ""}${flood(r) ? `<span class="fchip ${L}">${g(r, iC)}</span>` : ""}</div>`
       + (pk ? `<div class="pkline">${pk[1].past ? `BOM: peaked ${pk[1].h.toFixed(2)} m` : `BOM forecast: ~${pk[1].h.toFixed(2)} m`}${floodChip(nm, pk[1].h)} ${pk[1].when}</div>` : "")
+      + (bomFc && estFor(nm) ? `<div class="tsai q">AI estimate not shown: the Bureau has a forecast for this gauge</div>` : "")
       + (!e ? "" : e.later ? `<div class="tsai q">AI: ${laterTxt(e)}</div>` : e.how === "rising" ? `<div class="tsai q">AI: rising, no past rise like this to match yet</div>` : e.how === "steady" ? `<div class="tsai q">AI: ${e.exp ? "not rising now" : "no rise expected"}</div>` : e.how === "peaked" ? `<div class="tsai q">Peaked ${e.mid.toFixed(2)} m${floodChip(nm, e.mid)}, ${whenTxt(e.t_mid)}</div>`
          : e.how === "crest" ? `<div class="tsai">🤖 At or near its peak now, about ${e.mid.toFixed(2)} m${floodChip(nm, e.mid)}</div>`
          : `<div class="tsai" title="AI estimate of the peak, from past floods (not the Bureau's forecast)">🤖 AI peak ${e.mid.toFixed(2)} m${floodChip(nm, e.mid)}, ${whenTxt(e.t_mid)}${e.wave2 ? " (1st wave)" : ""}</div>`)
