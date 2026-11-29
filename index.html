@@ -825,7 +825,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
   <div class="controls fcOnly" id="fControls" hidden>
     <div class="field" id="fModelField"><span class="eyebrow">Model</span>
       <div class="seg" id="fModel"><button data-m="gfs" aria-pressed="false">GFS</button><button data-m="ecmwf" aria-pressed="false">ECMWF</button><button data-m="aifs" aria-pressed="false">ECMWF AI</button><button data-m="wn3" aria-pressed="false" title="Google DeepMind's WeatherNext 3 AI model">Google AI</button><button data-m="avg" aria-pressed="false">Median</button><button data-m="namrex" aria-pressed="true" class="nambtn" id="namBtn">Namrex AI</button></div></div>
-    <div class="field" id="fChField"><span class="eyebrow">Chance of rain (trial) · at least</span>
+    <div class="field" id="fChField" hidden><span class="eyebrow">Chance of rain (trial) · at least</span>
       <div class="seg" id="fChThr"><button data-t="0" aria-pressed="true">Chance off</button><button data-t="5" aria-pressed="false">5 mm+</button><button data-t="10" aria-pressed="false">10 mm+</button><button data-t="25" aria-pressed="false">25 mm+</button><button data-t="50" aria-pressed="false">50 mm+</button></div></div>
     <div class="field" id="fSumField"><span class="eyebrow">Show</span>
       <div class="seg" id="fSum"><button data-n="0" aria-pressed="false">Daily</button><button data-n="3" aria-pressed="false">3 days</button><button data-n="7" aria-pressed="false">7 days</button><button data-n="9" aria-pressed="true">9 days</button><button data-n="15" aria-pressed="false">15 days</button></div></div>
@@ -6275,7 +6275,7 @@ $("fChThr").onclick = e => { const b = e.target.closest("button"); if (!b) retur
 // range, from the ECMWF ensemble
 async function fChance(){
   const box = $("fChance");
-  if (tab !== "fc") { box.hidden = true; return; }
+  if (tab !== "fc" || fSumN) { box.hidden = true; return; }   // (Daily only)
   try { await loadEns(); } catch(e){ box.hidden = true; return; }
   const at = tapAt || L.latLng(SPOT.ll[0], SPOT.ll[1]), E = ENS;
   const smp = g => { const nr = E.lats.length, nc = E.lons.length, step = E.lats[0] - E.lats[1];
@@ -6306,9 +6306,11 @@ function fSetSum(n, quiet){
   const ecBtn = $("fModel").querySelector('[data-m="ecmwf"]');
   ecBtn.hidden = n === 15;
   if (n === 15 && fModel === "ecmwf") { fSumN = 15; fModel = "namrex"; startForecast(); return; }   // not saved: the page still opens on Namrex AI
+  // the chance of rain is on Daily only: leaving Daily turns its map off (back to the model it replaced)
+  if (n > 0 && fModel === "chance") { fSumN = n; fModel = fPrevModel || "namrex"; startForecast(); return; }
   fSumN = n;
   [...$("fSum").children].forEach(x => x.setAttribute("aria-pressed", +x.dataset.n === n));
-  $("fDayField").hidden = n > 0; fitMap();
+  $("fDayField").hidden = n > 0; $("fChField").hidden = n > 0; fitMap(); fChance();
   if (!quiet) fDraw();
 }
 $("fSum").onclick = e => { const b = e.target.closest("button"); if (b && F) { fLoop(false); fSetSum(+b.dataset.n); } };
