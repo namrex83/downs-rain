@@ -56,6 +56,7 @@ h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink
 #ptr.ready{background:var(--accent);color:#fff}
 #ptr.spin svg{animation:ptrspin .8s linear infinite}
 @keyframes ptrspin{to{transform:rotate(360deg)}}
+.wi{width:1.05em;height:1.05em;vertical-align:-.17em;color:var(--accent)}
 </style>
 </head>
 <body>
@@ -160,7 +161,7 @@ function draw(){
     const c = !evening && OM && OM.current ? OM.current : null;   // today: the wind now; tomorrow: the day's strongest
     const spd = c ? c.wind_speed_10m : y.wind, dir = c ? c.wind_direction_10m : y.dir, gust = c ? Math.max(c.wind_gusts_10m || 0, 0) : y.gust;
     if (spd == null) return "";
-    return `<span class="chip">💨 ${c ? "Now " : ""}${from(dir)} ${Math.round(spd)} km/h${gust >= spd + 8 ? `, gusts ${Math.round(gust)}` : ""} ${arrow(dir)}</span>`;
+    return `<span class="chip">${WIND_SVG} ${c ? "Now " : ""}${from(dir)} ${Math.round(spd)} km/h${gust >= spd + 8 ? `, gusts ${Math.round(gust)}` : ""} ${arrow(dir)}</span>`;
   }
   // alerts: severe storms (or storms likely) today or tomorrow
   const al = [];
@@ -171,7 +172,7 @@ function draw(){
   for (let k = k0 + 1; k < Math.min(LOOK.days.length, k0 + 8); k++){
     const y = dayAt(k), M = look(y);
     rows.push(`<div class="d" data-k="${k}"><span class="dn">${wd(y.d)}</span><span class="ic" aria-label="${M.word}">${M.ic}</span>
-      <span class="rn">${y.chance != null ? `<b>${y.chance}%</b>` : ""}${y.mm != null && y.mm >= 0.5 ? ` · ${y.mm < 2 ? "1–2" : Math.round(y.mm)} mm` : ""}${y.wind != null ? `<br>💨 ${from(y.dir)} ${Math.round(y.wind)} km/h` : ""}</span>
+      <span class="rn">${y.chance != null ? `<b>${y.chance}%</b>` : ""}${y.mm != null && y.mm >= 0.5 ? ` · ${y.mm < 2 ? "1–2" : Math.round(y.mm)} mm` : ""}${y.wind != null ? `<br>${WIND_SVG} ${from(y.dir)} ${Math.round(y.wind)} km/h` : ""}</span>
       <span class="tp">${y.hi != null ? `${Math.round(y.hi)}°<span>${Math.round(y.lo)}°</span>` : ""}</span></div>`);
   }
   $("days").innerHTML = rows.join("") || `<div class="empty">No days to show.</div>`;
@@ -182,6 +183,8 @@ function draw(){
   });
 }
 // wind: where it blows from, as a compass point, and a plain word for how strong
+// a simple wind icon (three flowing lines), drawn in the text colour
+const WIND_SVG = '<svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const COMPASS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
 const from = deg => deg == null ? "" : COMPASS[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
 const windWord = k => k < 10 ? "Light" : k < 20 ? "Gentle" : k < 30 ? "Moderate" : k < 40 ? "Fresh" : k < 50 ? "Strong" : "Very strong";
