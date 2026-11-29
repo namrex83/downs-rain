@@ -3232,6 +3232,7 @@ $("cShow").onclick = e => { const b = e.target.closest("button"); if (!b) return
   const was = cList; if (b.dataset.s === "map") cMapOn = true; else { cMapOn = false; cList = b.dataset.s; }
   cShowSync(); syncKey(); if (cList !== was && FW) drawRivers(FW);
   if (cMapOn) { map.invalidateSize();
+    if (cView === "none") { cView = "two"; catchRain(); }   // the map opens with the last 2 days' rain on it
     if (catchLayer) map.fitBounds(catchLayer.getBounds(), {padding: [10, 10]});
     else if (catchAll) map.fitBounds(L.featureGroup(catchAll.getLayers()).getBounds(), {padding: [10, 10]});
     fitMap(); if (innerWidth < 1000) $("map").scrollIntoView({behavior: "smooth", block: "start"}); } };
