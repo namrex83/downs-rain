@@ -5677,10 +5677,11 @@ async function fTiming(){
 // Agronomy tab, paddock layers: Google Earth files (KML, or KMZ = zipped KML with its pictures) opened from the
 // phone and drawn on the map: shapes with their colours, points, and picture overlays (elevation, yield, NDVI
 // layers). The files are kept on this phone (IndexedDB) so they're there next time; nothing is uploaded.
-// "NEW" under Extras until Model scores has been looked at (remembered on this phone)
+// "NEW" under Extras for a week; Extras opens on Model scores until it has been looked at (remembered on this phone)
 const NEW_KEY = "seenSkill1";
 var newSeen = false; try { newSeen = localStorage.getItem(NEW_KEY) === "1"; } catch(e){}
-function newTag(){ const el = document.getElementById("outNew"); if (el) el.hidden = newSeen; }
+const NEW_UNTIL = "2026-12-06";   // the NEW tag shows for a week after Model scores was added, whether or not it has been opened
+function newTag(){ const el = document.getElementById("outNew"); if (el) el.hidden = new Date(Date.now() + 10 * 3600e3).toISOString().slice(0, 10) > NEW_UNTIL; }
 function newDone(){ if (newSeen) return; newSeen = true; try { localStorage.setItem(NEW_KEY, "1"); } catch(e){} newTag(); }
 newTag();
 function aMap(){ return aMode === "agro" || aMode === "skill"; }   // the Extras pages with a map
