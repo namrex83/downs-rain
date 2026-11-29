@@ -998,7 +998,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
     </div>
     <div id="skillPane" hidden>
       <div class="field"><span class="eyebrow">Model</span><div class="seg" id="skModel"></div></div>
-      <div class="field"><span class="eyebrow">Forecast made</span><div class="seg" id="skLead"><button data-l="A" aria-pressed="true">1–2 days before</button><button data-l="B" aria-pressed="false">3–4 days</button><button data-l="C" aria-pressed="false">5+ days</button><button data-l="D" aria-pressed="false">7 days</button><button data-l="E" aria-pressed="false">14 days</button></div></div>
+      <div class="field"><span class="eyebrow">Forecast made</span><div class="seg" id="skLead"><button data-l="A" aria-pressed="true">1–2 days before</button><button data-l="B" aria-pressed="false">3–4 days</button><button data-l="C" aria-pressed="false">5 days</button><button data-l="D" aria-pressed="false">7 days</button><button data-l="E" aria-pressed="false">14 days</button></div></div>
       <div id="skKey" class="skkey"></div>
       <div id="skTap" class="sktap">Tap the map for every model's score there.</div>
       <div id="skMarks"></div>
@@ -6152,7 +6152,7 @@ function skTap(ll){
   if (skSel) map.removeLayer(skSel);
   if (!q) { $("skTap").textContent = "No scores there: the scores cover the Downs and SEQ (the rain map's area)."; return; }
   skSel = L.rectangle([[q.lat - q.h, q.lon - q.h], [q.lat + q.h, q.lon + q.h]], {color: "#111", weight: 2, fill: false, interactive: false}).addTo(map);
-  const rk = skRank(q.i), lead = {A: "1–2 days before", B: "3–4 days before", C: "5+ days before", D: "about a week before", E: "about two weeks before"}[skLead];
+  const rk = skRank(q.i), lead = {A: "1–2 days before", B: "3–4 days before", C: "about 5 days before", D: "about a week before", E: "about two weeks before"}[skLead];
   $("skTap").innerHTML = rk.length
     ? `<b>This square</b> (about 25 km) · forecasts made ${lead}:<ol>${rk.map(x => `<li><b>${SK_NAME[x.m] || x.m}</b> ${Math.round(x.c.pct)}% <span class="lo">(${Math.round(x.c.n)} rain days${skWrong(x.c) ? ", " + skWrong(x.c) : ""})</span></li>`).join("")}</ol>`
     : `Not enough rain days scored in this square yet.`;

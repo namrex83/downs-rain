@@ -16,7 +16,7 @@ Two sources, the same as the Namrex weights (namrex.py):
 Namrex AI is the models blended with today's Namrex weights (data/skill.json), so it is how the blend would have done.
 
 Output: {"made", "lats", "lons", "models": [...], "sq": {model: {lead: [[right, counted, over] per square]}}}, squares
-row by row from the north-west, lead A = forecast made 1-2 days before, B = 3-4 days, C = 5+ days, D = about a week,
+row by row from the north-west, lead A = forecast made 1-2 days before, B = 3-4 days, C = about 5 days, D = about a week,
 E = about two weeks (the site's own maps only: GFS, ECMWF AI and Google AI go that far).
 """
 import datetime as dt
@@ -84,7 +84,7 @@ def main():
                 arc_done.add((m, b, d))
                 for i, x in enumerate(v):
                     add(acc, (m, b, i), x / 10, ob[i])
-            w = (skill.get("map", {}).get(b if b in "ABC" else "C", {}) or {}).get("w") or {}   # (D, E: the 5+ day weights)
+            w = (skill.get("map", {}).get(b if b in "ABC" else "C", {}) or {}).get("w") or {}   # (D, E: the 5-day weights)
             w = {m: x for m, x in w.items() if m in MAP_MODELS}
             if w and fc:
                 for i in range(len(pts)):
