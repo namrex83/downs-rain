@@ -50,9 +50,16 @@ h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink
 @media (prefers-color-scheme:dark){:root{--ink:#eaf2fa;--ink2:#a9bccf;--card:rgba(22,34,48,.82);--line:rgba(255,255,255,.1);--accent:#6fb1f0}
   body{background:linear-gradient(180deg,var(--sky1d,#1b3a5c) 0%,#0e1b29 70%);background-attachment:fixed}
   .place button,.place select{background:rgba(22,34,48,.9);color:var(--ink)}}
+#ptr{position:fixed;left:50%;top:0;z-index:50;width:42px;height:42px;margin-left:-21px;border-radius:50%;background:#fff;color:var(--accent);
+  box-shadow:0 2px 10px rgba(0,0,0,.25);display:grid;place-items:center;transform:translateY(-60px);opacity:0;pointer-events:none}
+#ptr svg{width:24px;height:24px}
+#ptr.ready{background:var(--accent);color:#fff}
+#ptr.spin svg{animation:ptrspin .8s linear infinite}
+@keyframes ptrspin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
+<div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 <div class="wrap">
   <header>
     <div class="brand">Namrex <small>Look</small></div>
@@ -217,6 +224,31 @@ async function init(){
   setPlace(p, false);
 }
 init();
+
+// pull down at the top to refresh: a round arrow follows the finger, turns blue when it's far enough, then spins
+// while the forecast is fetched again (in the app on the home screen there's no browser refresh)
+(function(){
+  const ptr = $("ptr"), svg = ptr.querySelector("svg"), NEED = 75;
+  let y0 = null, pull = 0, busy = false;
+  const show = (d, op) => { ptr.style.transform = `translateY(${d}px)`; ptr.style.opacity = op; };
+  document.addEventListener("touchstart", e => { y0 = !busy && window.scrollY <= 0 && e.touches.length === 1 && !e.target.closest("select") ? e.touches[0].clientY : null; pull = 0; }, {passive: true});
+  document.addEventListener("touchmove", e => {
+    if (y0 == null) return;
+    pull = Math.max(0, e.touches[0].clientY - y0);
+    if (pull < 5) return;
+    const d = Math.min(pull * 0.5, NEED * 0.5 + 25);
+    show(d + 8, Math.min(1, pull / 40)); svg.style.transform = `rotate(${pull * 2.5}deg)`;
+    ptr.classList.toggle("ready", pull >= NEED);
+  }, {passive: true});
+  document.addEventListener("touchend", async () => {
+    if (y0 == null) return; y0 = null;
+    if (pull < NEED) { show(-60, 0); ptr.classList.remove("ready"); return; }
+    busy = true; svg.style.transform = ""; ptr.classList.add("spin"); show(40, 1);
+    try { const r = await fetch("../data/look.json?v=" + Date.now()); if (r.ok) LOOK = await r.json(); } catch(e){}
+    await getOM(); draw();
+    setTimeout(() => { ptr.classList.remove("spin", "ready"); show(-60, 0); busy = false; }, 300);
+  }, {passive: true});
+})();
 </script>
 </body>
 </html>
