@@ -63,6 +63,7 @@ h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink
 .hours .hc{font-weight:700;font-size:.95rem}.hours .hr{font-size:.72rem;color:var(--accent);font-weight:600;min-height:1em}
 .hours .hw{font-size:.68rem;color:var(--ink2);margin-top:2px}
 .hhead{margin-top:14px;font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);font-weight:700}
+.foot.src{font-size:.72rem;margin-top:2px}
 </style>
 </head>
 <body>
@@ -77,7 +78,11 @@ h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink
   <h2>Next 7 days</h2>
   <div class="card days" id="days"></div>
   <a class="full" href="../index.html">More detail on the full site ›</a>
-  <p class="foot">Rain from <b>Namrex AI</b> (the weather models blended by how well each has done here lately); chance of rain from ECMWF's 51-run ensemble; storms from the storm models; temperature, cloud, wind and humidity via Open-Meteo. Days run 10am to 10am, as rain gauges are read. A forecast, not a promise: for warnings always check the <a href="https://www.bom.gov.au/qld/warnings/" target="_blank" rel="noopener">Bureau of Meteorology</a>.<br>© 2026 Namrex Weather Co.</p>
+  <p class="foot">Rain from <b>Namrex AI</b>: the weather models blended by how well each has done here lately. Days run 10am to 10am, as rain gauges are read. A forecast, not a promise: for warnings always check the <a href="https://www.bom.gov.au/qld/warnings/" target="_blank" rel="noopener">Bureau of Meteorology</a>.</p>
+  <p class="foot src"><b>Data:</b> weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (temperature, wind, humidity, hourly forecast and Google DeepMind's WeatherNext 3; <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) ·
+    contains <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data" target="_blank" rel="noopener">ECMWF open data</a> (ECMWF, ECMWF AI and the chance of rain; CC BY 4.0) ·
+    GFS from <a href="https://www.nco.ncep.noaa.gov/pmb/products/gfs/" target="_blank" rel="noopener">NOAA</a> (public domain) · storm outlooks worked out from the ECMWF and GFS models.<br>
+    © 2026 Namrex Weather Co.</p>
 </div>
 <script>
 "use strict";
