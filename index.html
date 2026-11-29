@@ -5977,6 +5977,16 @@ function agroListDraw(){
     if (!confirm(`Remove ${a.name} from this phone?`)) return;
     agroGroup.removeLayer(a.layer); AGRO.splice(+el.dataset.x, 1); await agroStore("del", a.id); agroListDraw(); });
 }
+// everything the viewer has turned on in My Locations (files, paddocks, marks), fitted on screen; false if nothing
+function agroFitAll(maxZoom){
+  const on = (typeof AGRO !== "undefined" ? AGRO : []).filter(a => a.on && a.bounds && a.bounds.isValid());
+  if (!on.length) return false;
+  const b = L.latLngBounds(on[0].bounds.getSouthWest(), on[0].bounds.getNorthEast());
+  on.forEach(a => b.extend(a.bounds));
+  if (b.getNorthEast().distanceTo(b.getSouthWest()) < 50) map.setView(b.getCenter(), Math.min(maxZoom, 13), {animate: false});   // one mark
+  else map.fitBounds(b, {padding: [30, 30], maxZoom, animate: false});
+  return true;
+}
 function agroZoom(a){ if (a && a.bounds && a.bounds.isValid()) map.fitBounds(a.bounds, {padding: [20, 20], maxZoom: 17}); }
 let agroLoaded = false;
 async function agroShow(){
@@ -5986,7 +5996,7 @@ async function agroShow(){
   if (aMode !== "agro") { agroHide(); return; }
   const first = !agroShow.seen; agroShow.seen = true;
   await agroLoad(); agroSync(); agroFsDraw();
-  if (first) { const vis = AGRO.filter(a => a.on); if (vis.length) agroZoom(vis[vis.length - 1]); }
+  if (first) agroFitAll(17);   // all your files, paddocks and marks on screen
   if (!AGRO.some(a => a.on)) { const c = MYLL || [-27.18, 151.26]; map.setView(c, MYLL ? 13 : 9, {animate: false}); }   // nothing open: your area (or Dalby)
 }
 // Draw a paddock: tap its corners on the map (or stand at each one and use your GPS spot); Done names it and saves it
@@ -6110,8 +6120,9 @@ async function skShow(){
   $("skModel").innerHTML = [["best", "Best model"], ...SKM.models.map(m => [m, SK_NAME[m] || m])].map(([v, t]) => `<button data-v="${v}" aria-pressed="${v === skModel}">${t}</button>`).join("");
   [...$("skLead").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.l === skLead));
   skDraw();
-  if (!skFitted) { skFitted = true; map.setView(MYLL || [-27.18, 151.26], 9, {animate: false}); }   // opens around your spot (or Dalby), as My Locations does
   try { await agroLoad(); } catch(e){}
+  // opens on all your marks and paddocks (if you have any), else around your spot (or Dalby)
+  if (!skFitted) { skFitted = true; if (!agroFitAll(11)) map.setView(MYLL || [-27.18, 151.26], 9, {animate: false}); }
   skMarks(); skTable();
   const f = SKM.from && part(addDays(SKM.from, -1), {day: "numeric", month: "short"}), t = SKM.to && part(SKM.to, {day: "numeric", month: "short"});
   $("skNote").textContent = `Scored over the rain days ${f ? `from 9am ${f} to 9am ${t}` : "so far"}. A forecast counts as right when it lands in the same group as the rain that fell on the gauge-corrected rain map: dry (under 1 mm), 1–10 mm, 10–25 mm or 25 mm+. Days that were dry and forecast dry don't count, or every model would look good. Each square is about 25 km; squares with fewer than ${SK_MIN} rain days are left clear. Until the site has kept enough of its own forecasts, neighbouring squares share scores from ${SKM.spots || 30} spots across the region. Namrex AI is the models blended with today's weights. 7 days: forecasts made about a week before. 14 days: about two weeks before, which only GFS, ECMWF AI and Google AI reach; the site started keeping those on 29 Nov, so their scores build up from mid-December. A guide to how the models have done here lately, not a promise of how they'll do next.`;
