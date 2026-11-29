@@ -15,7 +15,8 @@ Run by .github/workflows/forecast.yml after the model forecasts are fetched:
 
 Error: the average difference between forecast and observed rain on a square-root scale (so a 5 mm miss on a dry
 day counts for more than on a 60 mm day, and big storms don't swamp everything), over the days with rain or rain
-forecast. Weight: in proportion to 1 / error cubed (since Nov 2026; it was 1 / error, which kept the models too close), shrunk towards equal weights until there are enough rain days
+forecast. Weight: in proportion to 1 / error cubed (since Nov 2026; it was 1 / error, which kept the models too close),
+with a smaller say for models well behind the best (half if 10-20% worse, a fifth if more), shrunk towards equal weights until there are enough rain days
 (K_SHRINK), and never under MIN_W. A model newly added, with no rain days scored yet, counts the same as the
 others until it has some (its weight then moves with its own record).
 """
@@ -291,6 +292,14 @@ def finish(stats, models, n):
     towards an equal share, and one with none counts the same as the others until it has some."""
     eq = 1 / len(models)
     raw = {m: 1 / max(stats[m][0], .05) ** 3 for m in stats}   # 1 / error cubed: the better models count clearly more
+    # a smaller say for the models well behind the best: full within 10% of the best model's error, half for 10-20%
+    # worse, a fifth beyond that (tested on the season's rain days: as good or slightly better at every lead)
+    if stats:
+        known = [m for m in stats if stats[m][1] >= K_SHRINK] or list(stats)   # (a model with few days scored can't set the bar)
+        best = min(max(stats[m][0], .05) for m in known)
+        for m in stats:
+            r = max(stats[m][0], .05) / best
+            raw[m] *= 1.0 if r <= 1.10 else 0.5 if r <= 1.20 else 0.2
     tot = sum(raw.values()) or 1
     w = {}
     for m in models:
