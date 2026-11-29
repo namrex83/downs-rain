@@ -6329,8 +6329,8 @@ async function fChance(){
     <tr><th class="l"></th>${ks.map(k => `<th title="${rainDay(E.days[k])}">${day(addDays(E.days[k], -1))}</th>`).join("")}</tr>
     <tr><td class="l">5 mm+</td>${ks.map(k => cell(smp(E.p["5"][k]))).join("")}</tr>
     <tr><td class="l">25 mm+</td>${ks.map(k => cell(smp(E.p["25"][k]))).join("")}</tr>
-    <tr><td class="l">Likely mm</td>${ks.map(k => `<td class="r">${rng(k)}</td>`).join("")}</tr></table></div>
-    <div class="chnote">"Likely mm": the middle 80% of the runs. A chance, not a promise; the Bureau's forecasts are the official ones.</div>`;
+    ${E.q ? `<tr><td class="l">Likely mm</td>${ks.map(k => `<td class="r">${rng(k)}</td>`).join("")}</tr>` : ""}</table></div>
+    <div class="chnote">${E.q ? '"Likely mm": the middle 80% of the runs. ' : ""}A chance, not a promise; the Bureau's forecasts are the official ones.</div>`;
   box.hidden = false;
 }
 function fSetSum(n, quiet){

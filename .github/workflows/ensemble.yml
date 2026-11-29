@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: pip install requests numpy
+        run: pip install requests numpy ecmwf-opendata eccodes
       - name: Get the published site
         env:
           GITHUB_TOKEN: ${{ github.token }}

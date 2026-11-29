@@ -24,7 +24,7 @@ URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
 MODEL = "ecmwf_ifs025"
 LATS = [round(-24.0 - 0.5 * i, 2) for i in range(15)]      # -24 (Taroom's north) to -31
 LONS = [round(147.5 + 0.5 * j, 2) for j in range(14)]      # 147.5 (Roma's west) to 154 (off the coast)
-THRESH = [1, 5, 10, 25, 50]
+THRESH = [1, 5, 10, 25, 50]                                  # (ECMWF's ready-made chances: tpg1 ... tpg50)
 SPANS = [3, 7, 9, 15]
 CHUNK = 1                                                  # one point per request: bigger requests time out on the ensemble server
 PAUSE = 1
@@ -62,7 +62,77 @@ def pct(vals, q):
     return v[i] if i + 1 >= len(v) else v[i] + (v[i + 1] - v[i]) * (k - i)
 
 
+def from_ecmwf():
+    """ECMWF's own open data: its ensemble's ready-made chance of more than 1, 5, 10, 25 and 50 mm in 24 hours
+    (type "ep", from all 51 runs), for each 10am-to-10am day (24 h windows ending at 00z). Written in the same
+    layout as below; no likely range (that needs every run's rain). True if written."""
+    import numpy as np
+    import eccodes
+    from ecmwf.opendata import Client
+    client = Client(source="ecmwf")
+    when = client.latest(type="ep", stream="enfo", param="tpg1", step="336-360")
+    # 24-hour windows ending at 00z (10am Queensland): 0-24, 24-48, ... from a 00z run; 12-36, 36-60, ... from a 12z run
+    first = 24 if when.hour == 0 else 36
+    ranges = [f"{e - 24}-{e}" for e in range(first, 361, 24)]
+    params = [f"tpg{t}" for t in THRESH]
+    print(f"Getting ECMWF ensemble chance of rain, {when:%Y-%m-%d %HZ}, {len(ranges)} days", flush=True)
+    client.retrieve(date=when.strftime("%Y%m%d"), time=when.hour, type="ep", stream="enfo",
+                    param=params, step=ranges, target="ep.grib2")
+    fields = {}
+    lat_g = lon_g = None
+    with open("ep.grib2", "rb") as f:
+        while True:
+            h = eccodes.codes_grib_new_from_file(f)
+            if h is None:
+                break
+            try:
+                name, rng = eccodes.codes_get(h, "shortName"), str(eccodes.codes_get(h, "stepRange"))
+                ni, nj = eccodes.codes_get(h, "Ni"), eccodes.codes_get(h, "Nj")
+                lat1 = eccodes.codes_get(h, "latitudeOfFirstGridPointInDegrees")
+                lon1 = eccodes.codes_get(h, "longitudeOfFirstGridPointInDegrees")
+                dlat = eccodes.codes_get(h, "jDirectionIncrementInDegrees")
+                dlon = eccodes.codes_get(h, "iDirectionIncrementInDegrees")
+                north_first = eccodes.codes_get(h, "jScansPositively") == 0
+                vals = eccodes.codes_get_values(h).reshape(nj, ni)
+            finally:
+                eccodes.codes_release(h)
+            if lat_g is None:
+                lat_g = lat1 - np.arange(nj) * dlat if north_first else lat1 + np.arange(nj) * dlat
+                lon_g = (lon1 + np.arange(ni) * dlon + 180) % 360 - 180
+            fields[(name, rng)] = vals
+    os.remove("ep.grib2")
+    ri = [int(np.argmin(np.abs(lat_g - la))) for la in LATS]
+    ci = [int(np.argmin(np.abs(lon_g - lo))) for lo in LONS]
+    days, P = [], {str(t): [] for t in THRESH}
+    for r in ranges:
+        if not all((f"tpg{t}", r) in fields for t in THRESH):
+            continue
+        end = when + dt.timedelta(hours=int(r.split("-")[1]))
+        days.append(end.date().isoformat())           # ends at 00z = 10am Queensland that day
+        for t in THRESH:
+            g = fields[(f"tpg{t}", r)]
+            P[str(t)].append([int(round(float(g[i, j]))) for i in ri for j in ci])
+    if not days:
+        print("ECMWF ensemble: no days came")
+        return False
+    now = dt.datetime.now(dt.timezone.utc)
+    os.makedirs("data", exist_ok=True)
+    with open(OUT, "w") as f:
+        json.dump({"run": when.strftime("%Y-%m-%dT%HZ"), "made": now.strftime("%Y-%m-%dT%H:%MZ"),
+                   "model": "ECMWF ensemble (open data)", "members": 51, "lats": LATS, "lons": LONS, "days": days,
+                   "p": P, "q": None, "span": {}}, f, separators=(",", ":"))
+    print(f"Wrote {OUT} from ECMWF open data: {len(LATS) * len(LONS)} points, days {days[0]} to {days[-1]}; "
+          f"highest chance of 25 mm+ in a day {max(max(r) for r in P['25'])}%")
+    return True
+
+
 def main():
+    if "--om" not in sys.argv:
+        try:
+            if from_ecmwf():
+                return
+        except Exception as e:
+            print(f"ECMWF open data didn't work ({e}); trying Open-Meteo", flush=True)
     now = dt.datetime.now(dt.timezone.utc)
     if os.path.exists(OUT) and "--force" not in sys.argv:
         try:
