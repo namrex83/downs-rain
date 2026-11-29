@@ -26,8 +26,8 @@ LATS = [round(-24.0 - 0.5 * i, 2) for i in range(15)]      # -24 (Taroom's north
 LONS = [round(147.5 + 0.5 * j, 2) for j in range(14)]      # 147.5 (Roma's west) to 154 (off the coast)
 THRESH = [1, 5, 10, 25, 50]
 SPANS = [3, 7, 9, 15]
-CHUNK = 5                                                  # points per request (each carries 51 runs; small, as the server can be slow)
-PAUSE = 4
+CHUNK = 1                                                  # one point per request: bigger requests time out on the ensemble server
+PAUSE = 1
 EVERY_H = 11
 
 
@@ -36,7 +36,7 @@ def fetch(points):
               "daily": "precipitation_sum", "models": MODEL, "forecast_days": 15, "timezone": "GMT"}
     for attempt in range(3):
         try:
-            r = requests.get(URL, params=params, timeout=240)
+            r = requests.get(URL, params=params, timeout=60)
             if r.status_code == 429:
                 print("  busy, waiting a minute", flush=True)
                 time.sleep(65)
