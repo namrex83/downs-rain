@@ -422,6 +422,7 @@ body.nomarknames .leaflet-tooltip.marktip{display:none}
 .chtbl th{font-weight:600;color:var(--ink-2)}.chtbl td.l,.chtbl th.l{text-align:left;width:4.6em;color:var(--ink-2);font-weight:600}
 .chtbl td.c{border-radius:5px;font-variant-numeric:tabular-nums}.chtbl td.r{font-size:.7rem;color:var(--ink-2)}
 .chwrap{overflow-x:auto}.chnote{font-size:.72rem;color:var(--ink-3);margin-top:4px}
+.chinside{margin-top:12px}.chday .chip2{display:inline-block;margin:6px 6px 0 0;padding:4px 9px;border-radius:12px;background:color-mix(in srgb, var(--accent) 10%, var(--panel));font-size:.85rem}
 .fsday{position:absolute;left:50%;transform:translateX(-50%);bottom:46px;z-index:1000;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.94);border-radius:22px;box-shadow:0 2px 8px rgba(0,0,0,.3);padding:4px 6px;max-width:calc(100% - 24px)}
 .fsday button{border:0;background:#1f6fb8;color:#fff;font-size:1rem;width:40px;height:36px;border-radius:18px;cursor:pointer}
 .fsday button:disabled{background:#b8c4cf}.fsday span{font:600 .85rem var(--body);color:#1c2621;padding:0 4px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -6333,33 +6334,49 @@ $("fChThr").onclick = e => { const b = e.target.closest("button"); if (!b) retur
     $("fTap").innerHTML = `<span class="empty">The chance-of-rain figures aren't ready yet: they come with the next forecast update (within the hour).</span>`; }); };
 // the chance-of-rain strip under the chart, for the pin (or Dalby): each day's chance of 5 mm+ and 25 mm+ and the likely
 // range, from the ECMWF ensemble
-async function fChance(){
-  const box = $("fChance");
-  if (tab !== "fc" || fSumN) { box.hidden = true; return; }   // (Daily only)
-  try { await loadEns(); } catch(e){ box.hidden = true; return; }
-  const at = tapAt || L.latLng(SPOT.ll[0], SPOT.ll[1]), E = ENS;
-  const smp = g => { const nr = E.lats.length, nc = E.lons.length, step = E.lats[0] - E.lats[1];
+// The chance of rain (ECMWF ensemble) shows only in full screen: a strip of days under the full screen chart, and
+// the day's chances on the full screen rain timing. The main screen stays as it was.
+function chanceAt(at){
+  const E = ENS; if (!E) return null;
+  return g => { const nr = E.lats.length, nc = E.lons.length, step = E.lats[0] - E.lats[1];
     const fy = (E.lats[0] - at.lat) / step, fx = (at.lng - E.lons[0]) / (E.lons[1] - E.lons[0]);
     if (fy < 0 || fx < 0 || fy > nr - 1 || fx > nc - 1) return null;
     const r = Math.min(Math.floor(fy), nr - 2), c = Math.min(Math.floor(fx), nc - 2), dy = fy - r, dx = fx - c;
-    const v = [g[r*nc + c], g[r*nc + c + 1], g[(r+1)*nc + c], g[(r+1)*nc + c + 1]]; if (v.some(x => x < 0)) return null;
+    const v = [g[r*nc + c], g[r*nc + c + 1], g[(r+1)*nc + c], g[(r+1)*nc + c + 1]]; if (v.some(x => x == null || x < 0)) return null;
     return v[0] * (1-dy) * (1-dx) + v[1] * (1-dy) * dx + v[2] * dy * (1-dx) + v[3] * dy * dx; };
+}
+const chShade = p => { let c = null; CH_BREAKS.forEach((t, i) => { if (p >= t) c = CH_COLS[i]; }); return c; };
+const chCell = p => { if (p == null) return `<td class="c">–</td>`; const c = chShade(p); return `<td class="c" style="${c ? `background:${c};${p >= 50 ? "color:#fff" : ""}` : ""}">${p < 5 ? "–" : Math.round(p) + "%"}</td>`; };
+function chanceStrip(){
+  const E = ENS, at = tapAt || L.latLng(SPOT.ll[0], SPOT.ll[1]), smp = chanceAt(at); if (!smp) return "";
   const today = new Date(Date.now() + 36e5 * 10).toISOString().slice(0, 10), hr = new Date(Date.now() + 36e5 * 10).getUTCHours();
   const first = Math.max(0, E.days.findIndex(d => d > today || (d === today && hr < 10)));
   const ks = E.days.map((_, k) => k).filter(k => k >= first).slice(0, 10);
-  if (!ks.length || smp(E.p["5"][ks[0]]) == null) { box.hidden = true; return; }
-  const shade = p => { let c = null; CH_BREAKS.forEach((t, i) => { if (p >= t) c = CH_COLS[i]; }); return c; };
-  const cell = p => { const c = shade(p); return `<td class="c" style="${c ? `background:${c};${p >= 50 ? "color:#fff" : ""}` : ""}">${p < 5 ? "–" : Math.round(p) + "%"}</td>`; };
+  if (!ks.length || smp(E.p["5"][ks[0]]) == null) return "";
   const day = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-AU", {timeZone: "UTC", weekday: "short"});
-  const rng = k => { const lo = smp(E.q["10"][k]) / 10, hi = smp(E.q["90"][k]) / 10; return hi < 1 ? "dry" : `${lo < 1 ? 0 : Math.round(lo)}–${Math.round(hi)}`; };
-  box.innerHTML = `<div class="chead"><b>Chance of rain</b> <span class="gnote2">(trial · ECMWF ensemble, ${E.members} runs · days to 10am)</span></div><div class="chwrap"><table class="chtbl">
-    <tr><th class="l"></th>${ks.map(k => `<th title="${rainDay(E.days[k])}">${day(addDays(E.days[k], -1))}</th>`).join("")}</tr>
-    <tr><td class="l">5 mm+</td>${ks.map(k => cell(smp(E.p["5"][k]))).join("")}</tr>
-    <tr><td class="l">25 mm+</td>${ks.map(k => cell(smp(E.p["25"][k]))).join("")}</tr>
-    ${E.q ? `<tr><td class="l">Likely mm</td>${ks.map(k => `<td class="r">${rng(k)}</td>`).join("")}</tr>` : ""}</table></div>
-    <div class="chnote">${E.q ? '"Likely mm": the middle 80% of the runs. ' : ""}A chance, not a promise; the Bureau's forecasts are the official ones.</div>`;
-  box.hidden = false;
+  const rows = ["1", "5", "25"].filter(t => E.p[t]).map(t => `<tr><td class="l">${t} mm+</td>${ks.map(k => chCell(smp(E.p[t][k]))).join("")}</tr>`).join("");
+  return `<div class="chinside"><div class="chead"><b>Chance of rain</b> <span class="gnote2">(ECMWF ensemble, ${E.members} runs · days to 10am)</span></div><div class="chwrap"><table class="chtbl">
+    <tr><th class="l"></th>${ks.map(k => `<th title="${rainDay(E.days[k])}">${day(addDays(E.days[k], -1))}</th>`).join("")}</tr>${rows}</table></div>
+    <div class="chnote">A chance, not a promise; the Bureau's forecasts are the official ones.</div></div>`;
 }
+function chanceDay(d){   // one rain day's chances, for the full screen rain timing
+  const E = ENS, at = tapAt || L.latLng(SPOT.ll[0], SPOT.ll[1]), smp = chanceAt(at); if (!smp || !d) return "";
+  const k = E.days.indexOf(d); if (k < 0) return "";
+  const parts = ["1", "5", "10", "25"].filter(t => E.p[t]).map(t => { const v = smp(E.p[t][k]); return v == null ? "" : `<span class="chip2"><b>${Math.round(v)}%</b> ${t} mm+</span>`; }).filter(Boolean);
+  return parts.length ? `<div class="chinside chday"><b>Chance of rain this day</b> <span class="gnote2">(ECMWF ensemble)</span><div>${parts.join("")}</div></div>` : "";
+}
+async function fChance(){
+  $("fChance").hidden = true;   // (not on the main screen)
+  try { await loadEns(); } catch(e){ return; }
+  chanceFill();
+}
+function chanceFill(){
+  if (!ENS || tab !== "fc") return;
+  const ch = $("fChart"); if (ch.classList.contains("full") && !ch.querySelector(".chinside")) ch.insertAdjacentHTML("beforeend", chanceStrip());
+  const tm = $("fTiming"); if (tm.classList.contains("full") && !tm.querySelector(".chinside")) { const h = chanceDay(fDayNow()); if (h) { const bar = tm.querySelector(".tmday"); bar ? bar.insertAdjacentHTML("beforebegin", h) : tm.insertAdjacentHTML("beforeend", h); } }
+}
+new MutationObserver(() => chanceFill()).observe($("fChart"), {childList: true});
+new MutationObserver(() => chanceFill()).observe($("fTiming"), {childList: true});
 function fSetSum(n, quiet){
   // ECMWF's main model only reaches 10 days, so on the 15-day total its button is taken off
   // (and if it was the one showing, the ECMWF AI model shows instead)
