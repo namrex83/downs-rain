@@ -263,7 +263,9 @@ body.ctable #mapRow, body.ctable #side, body.ctable #leftCol, body.ctable .cMapO
 .sevnote b{color:#b91c1c}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .expchip{background:#3a2558;color:#dcc6fb} }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .sevnote{background:#3b1414;color:#fecaca;border-color:#7f1d1d} :root:not([data-theme="light"]) .sevnote b{color:#fca5a5} }
-#tOut{position:relative}
+#tOut, #aMode button{position:relative}
+#aMode:has(.newtag:not([hidden])) button{padding-bottom:16px}
+#aMode .newtag{bottom:3px}
 .newtag{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);font-style:normal;font-size:.58rem;font-weight:800;letter-spacing:.04em;line-height:1;padding:2px 5px;border-radius:6px;background:#f59e0b;color:#111;border:1.5px solid #fff;white-space:nowrap;pointer-events:none;animation:newpulse 2s ease-in-out infinite}
 @keyframes newpulse{50%{transform:translateX(-50%) scale(1.12)}}
 @media (prefers-reduced-motion:reduce){.newtag{animation:none}}
@@ -826,7 +828,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
 
   <div class="controls outOnly" hidden>
     <div class="field"><span class="eyebrow">Show</span>
-      <div class="seg" id="aMode"><button data-m="links" aria-pressed="true">Outlooks</button><button data-m="agro" aria-pressed="false">My Locations</button><button data-m="skill" aria-pressed="false">Model scores</button></div></div>
+      <div class="seg" id="aMode"><button data-m="links" aria-pressed="true">Outlooks</button><button data-m="agro" aria-pressed="false">My Locations<i class="newtag" hidden>NEW</i></button><button data-m="skill" aria-pressed="false">Model scores<i class="newtag" hidden>NEW</i></button></div></div>
   </div>
 
   <div class="controls windOld" hidden>
@@ -5681,7 +5683,8 @@ async function fTiming(){
 const NEW_KEY = "seenSkill1";
 var newSeen = false; try { newSeen = localStorage.getItem(NEW_KEY) === "1"; } catch(e){}
 const NEW_UNTIL = "2026-12-06";   // the NEW tag shows for a week after Model scores was added, whether or not it has been opened
-function newTag(){ const el = document.getElementById("outNew"); if (el) el.hidden = new Date(Date.now() + 10 * 3600e3).toISOString().slice(0, 10) > NEW_UNTIL; }
+function newTag(){ const old = new Date(Date.now() + 10 * 3600e3).toISOString().slice(0, 10) > NEW_UNTIL;
+  document.querySelectorAll("#outNew, #aMode .newtag").forEach(el => el.hidden = old); }   // (under Extras, My Locations and Model scores)
 function newDone(){ if (newSeen) return; newSeen = true; try { localStorage.setItem(NEW_KEY, "1"); } catch(e){} newTag(); }
 newTag();
 function aMap(){ return aMode === "agro" || aMode === "skill"; }   // the Extras pages with a map
