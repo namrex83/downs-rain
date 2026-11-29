@@ -34,6 +34,11 @@ jobs:
         run: bash .github/pages.sh get
       - name: Score the past runs, then the weights
         run: python -u namrex.py history weights --force
+
+      - name: Model scorecard map
+        continue-on-error: true
+        timeout-minutes: 4
+        run: python -u skillmap.py
       - name: Publish
         env:
           GITHUB_TOKEN: ${{ github.token }}

@@ -1,0 +1,151 @@
+"""
+Model scorecard map: how often each rain model got the day right, square by square, over the season so far.
+
+Run by .github/workflows/forecast.yml after namrex.py, and by namrex-history.yml. Writes data/skill_map.json.
+
+"Right": the forecast fell in the same group as the rain that fell on the gauge-corrected map: dry (under 1 mm),
+light (1 to 10), moderate (10 to 25) or heavy (25 mm+). Only days when rain fell or that model forecast rain count,
+so a run of dry days every model got right doesn't make them all look good.
+
+Two sources, the same as the Namrex weights (namrex.py):
+  * the site's own model maps, kept in data/skill/archive.json, read square by square (about 25 km), and
+  * Open-Meteo's past runs at 30 spots across the Downs and SEQ (data/skill/points.json, the season so far, and also
+    the UK, German and Japanese models), spread to the squares around them. Days the first source has are not
+    counted twice.
+
+Namrex AI is the models blended with today's Namrex weights (data/skill.json), so it is how the blend would have done.
+
+Output: {"made", "lats", "lons", "models": [...], "sq": {model: {lead: [[right, counted, over] per square]}}}, squares
+row by row from the north-west, lead A = forecast made 1-2 days before, B = 3-4 days, C = 5+ days.
+"""
+import datetime as dt
+import json
+import math
+import os
+
+import namrex as nx
+
+OUT = os.path.join(nx.DATA, "skill_map.json")
+MAP_MODELS = ["gfs", "ecmwf", "aifs", "wn3"]
+
+
+def cat(v):
+    return 0 if v < 1 else 1 if v < 10 else 2 if v < 25 else 3
+
+
+def add(acc, k, f, o, w=1.0):
+    """One day at one square: f forecast, o observed (mm); w its weight (spots spread to squares)."""
+    if f is None or o is None or (f < 1 and o < 1):
+        return
+    a = acc.setdefault(k, [0.0, 0.0, 0.0])
+    cf, co = cat(f), cat(o)
+    a[0] += w * (cf == co)
+    a[1] += w
+    a[2] += w * (cf > co)
+
+
+def blend(vals, wts):
+    """Namrex: the models' forecasts weighted; None unless the models with most of the weight are there."""
+    tot = sum(wts.get(m, 0) for m, v in vals.items() if v is not None)
+    if tot < 0.6 * sum(wts.values()) or tot <= 0:
+        return None
+    return sum(wts.get(m, 0) * v for m, v in vals.items() if v is not None) / tot
+
+
+def main():
+    arc = nx.jload(nx.ARCHIVE, {"points": None, "days": {}})
+    pts = arc.get("points")
+    if not pts:
+        print("skill map: no archive yet")
+        return
+    skill = nx.jload(nx.OUT, {})
+    today = nx.today_qld().isoformat()
+    lats = sorted({p[0] for p in pts}, reverse=True)
+    lons = sorted({p[1] for p in pts})
+    idx = {(p[0], p[1]): i for i, p in enumerate(pts)}
+    order = [idx.get((la, lo)) for la in lats for lo in lons]
+    acc = {}   # (model, lead, square) -> [right, counted, over]
+    arc_done = set()   # (model, lead, day) counted from the archive
+
+    # 1. the site's own maps, square by square
+    for d, models in sorted(arc["days"].items()):
+        if d >= today:
+            continue
+        o = nx.observed(d)
+        if not o:
+            continue
+        ob = [nx.obs_at(o, la, lo) for la, lo in pts]
+        if sum(v is not None for v in ob) < 20:
+            continue
+        for b in "ABC":
+            fc = {m: models[m][b]["v"] for m in models if b in models[m]}
+            for m, v in fc.items():
+                arc_done.add((m, b, d))
+                for i, x in enumerate(v):
+                    add(acc, (m, b, i), x / 10, ob[i])
+            w = (skill.get("map", {}).get(b, {}) or {}).get("w") or {}
+            w = {m: x for m, x in w.items() if m in MAP_MODELS}
+            if w and fc:
+                for i in range(len(pts)):
+                    add(acc, ("namrex", b, i), blend({m: fc[m][i] / 10 if m in fc else None for m in w}, w), ob[i])
+                arc_done.add(("namrex", b, d))
+
+    # 2. Open-Meteo's past runs at spots, spread to the squares near each spot
+    hp = nx.jload(nx.POINTS, {})
+    spots = hp.get("spots") or []
+    near = []   # per square: [(spot index, weight)] from its nearest spots
+    for la, lo in pts:
+        ds = sorted((math.hypot(la - s[0], (lo - s[1]) * math.cos(math.radians(la))), j) for j, s in enumerate(spots))[:4]
+        if not ds:
+            near.append([])
+            continue
+        if ds[0][0] < 0.05:
+            near.append([(ds[0][1], 1.0)])
+            continue
+        ws = [(j, 1 / d ** 2) for d, j in ds]
+        t = sum(w for _, w in ws)
+        near.append([(j, w / t) for j, w in ws])
+    for d, day in sorted((hp.get("days") or {}).items()):
+        so, sf = day.get("so"), day.get("sf")
+        if not so or not sf:
+            continue
+        for b in "ABC":
+            fc = {m: sf[m][b] for m in sf if b in sf[m]}
+            w = (skill.get("chart", {}).get(b, {}) or {}).get("w") or {}
+            if w:
+                fc_n = [blend({m: fc[m][j] if m in fc else None for m in w}, w) for j in range(len(spots))]
+                if ("namrex", b, d) not in arc_done:
+                    fc["namrex"] = fc_n
+            for m, v in fc.items():
+                if (m, b, d) in arc_done:
+                    continue
+                spot_acc = {}
+                for j in range(len(spots)):
+                    add(spot_acc, j, v[j], so[j])
+                for i, nb in enumerate(near):
+                    for j, wt in nb:
+                        if j in spot_acc:
+                            a = acc.setdefault((m, b, i), [0.0, 0.0, 0.0])
+                            for k in range(3):
+                                a[k] += wt * spot_acc[j][k]
+
+    models = [m for m in ["namrex", "aifs", "ecmwf", "gfs", "wn3", "ukmo_seamless", "icon_seamless", "jma_seamless",
+                          "bom_access_global"] if any(k[0] == m for k in acc)]
+    sq = {}
+    for m in models:
+        sq[m] = {}
+        for b in "ABC":
+            sq[m][b] = [[round(x, 1) for x in acc.get((m, b, i), [0, 0, 0])] if i is not None else [0, 0, 0] for i in order]
+    days_arc = sorted({k[2] for k in arc_done})
+    days_hist = sorted(d for d, v in (hp.get("days") or {}).items() if v.get("sf"))
+    nx.jsave(OUT, {"made": dt.datetime.now(nx.QLD).strftime("%Y-%m-%dT%H:%M+10:00"), "lats": lats, "lons": lons,
+                   "models": models, "from": min(days_arc[:1] + days_hist[:1] or [None]) if (days_arc or days_hist) else None,
+                   "to": max(days_arc[-1:] + days_hist[-1:]) if (days_arc or days_hist) else None,
+                   "spots": len(spots), "sq": sq})
+    tot = {m: (lambda a: f"{100 * sum(x[0] for x in a) / max(1, sum(x[1] for x in a)):.0f}%")(sq[m]["A"]) for m in models}
+    print(f"skill map: {len(lats)}x{len(lons)} squares, {len(days_arc)} map days + {len(days_hist)} spot days; "
+          f"right 1-2 days ahead: {tot}")
+
+
+if __name__ == "__main__":
+    main()

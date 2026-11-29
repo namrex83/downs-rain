@@ -404,6 +404,13 @@ body.agrodrawing #map{cursor:crosshair}
 .leaflet-tooltip.marktip::before{display:none}
 body.nomarknames .leaflet-tooltip.marktip{display:none}
 .markbtn a.on svg path, .markbtn a.on svg circle{stroke:#fff}
+.skkey{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:.78rem;color:var(--ink-2);margin:6px 0}
+.skkey i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.sktap{font-size:.88rem;line-height:1.45;background:var(--panel);border-radius:10px;padding:8px 10px;margin:6px 0}
+.sktap ol{margin:4px 0 0;padding-left:20px}.sktap .lo{color:var(--ink-2)}
+.sktbl{width:100%;border-collapse:collapse;font-size:.84rem;margin:6px 0}.sktbl th,.sktbl td{padding:4px 6px;text-align:left;border-bottom:1px solid color-mix(in srgb, var(--ink) 10%, transparent)}
+.sktbl td.n{text-align:right;font-variant-numeric:tabular-nums}.sktbl th.n{text-align:right}
+.sknote{font-size:.76rem;line-height:1.4;color:var(--ink-2)}
 .agropriv{font-size:.78rem;line-height:1.35;color:var(--ink-2);background:color-mix(in srgb, #1b7f3b 9%, var(--panel));border-radius:10px;padding:6px 10px;margin:0 0 8px}
 .rdpriv{font-size:.76rem;line-height:1.4;color:var(--ink-2);background:color-mix(in srgb, #1b7f3b 9%, var(--panel));border-radius:10px;padding:6px 10px;margin:4px 0 8px}
 .rdpriv summary{cursor:pointer;list-style:none} .rdpriv summary::-webkit-details-marker{display:none}
@@ -815,7 +822,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
 
   <div class="controls outOnly" hidden>
     <div class="field"><span class="eyebrow">Show</span>
-      <div class="seg" id="aMode"><button data-m="links" aria-pressed="true">Outlooks</button><button data-m="agro" aria-pressed="false">My Locations</button></div></div>
+      <div class="seg" id="aMode"><button data-m="links" aria-pressed="true">Outlooks</button><button data-m="agro" aria-pressed="false">My Locations</button><button data-m="skill" aria-pressed="false">Model scores</button></div></div>
   </div>
 
   <div class="controls windOld" hidden>
@@ -982,6 +989,15 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
       <div id="agroList"></div>
       <p class="note">Open a Google Earth file (KML or KMZ) or a shapefile (pick the .shp, .dbf and .prj together, or a .zip of them), e.g. a paddock, elevation or yield layer from an email: save the attachment to Files, then open it here). It's drawn on the map, and stays on this phone for next time: nothing is uploaded. Or <b>draw a paddock</b> yourself: tap its corners on the satellite map (or stand at each corner and tap <b>📍 Here</b>), then <b>Done</b> to name and save it, with its area in hectares; it's kept on this phone only. <b>Add a mark</b> puts a named dot on the map (tap the spot, or <b>📍 Here</b> for where you are): a gate, tank, bore, trap or anything else you want to find again. Use <b>full screen</b> and the <b>locate</b> button to see where you are in the paddock. Tap a shape for its name and details.</p>
     </div>
+    <div id="skillPane" hidden>
+      <div class="field"><span class="eyebrow">Model</span><div class="seg" id="skModel"></div></div>
+      <div class="field"><span class="eyebrow">Forecast made</span><div class="seg" id="skLead"><button data-l="A" aria-pressed="true">1–2 days before</button><button data-l="B" aria-pressed="false">3–4 days</button><button data-l="C" aria-pressed="false">5+ days</button></div></div>
+      <div id="skKey" class="skkey"></div>
+      <div id="skTap" class="sktap">Tap the map for every model's score there.</div>
+      <div id="skMarks"></div>
+      <div id="skTable"></div>
+      <p class="sknote" id="skNote"></p>
+    </div>
     <div id="linksPane" hidden>
     <div class="eyebrow">Long-range outlooks · Bureau of Meteorology</div>
     <div id="outLinks" class="outlinks"></div>
@@ -1076,6 +1092,7 @@ const isSilo = d => siloDays.includes(d);   // days before the radar record (or 
 const allDays = () => [...new Set([...idx.days, ...siloDays])].sort();
 let tab = "fc";   // "rain", "fc" (forecast), "temp", "wind", "radar", "soil", "storms" or "outlook"; the page opens on Forecast,
 // or on Rainfall when rain has fallen nearby lately (checked once the rain data is in, see recentRainTab)
+let aMode = "links", AGRO = [];   // the Extras tab always opens on Outlooks; AGRO: [{id, name, layer, bounds, on}]
 let autoTab = true;   // still the tab picked on opening (cleared once a tab is chosen by hand)
 // after a pull-down refresh (the address has ?r=), stay on the tab you were on
 try { const t = localStorage.getItem("tab"); if (new URLSearchParams(location.search).has("r") && ["fc","temp","wind","radar","rain","soil","storms","outlook","catch"].includes(t)) { tab = t; autoTab = false; } } catch(e){}
@@ -3065,7 +3082,7 @@ function setPin(label){
   else { pin.setLatLng(tapAt); pin.setTooltipContent(label); }
 }
 // on Radar the pictures can't be read, so the pin just marks the spot (your location or a tapped place) to watch the rain against
-const readAnyTap = () => tab === "storms" ? sReadTap() : tab === "fc" ? fReadTap() : tab === "wind" ? wReadTap() : tab === "temp" ? tReadTap() : tab === "soil" ? oReadTap() : tab === "radar" ? (tapAt && setPin("")) : tab === "catch" ? null : readTap();
+const readAnyTap = () => tab === "storms" ? sReadTap() : tab === "fc" ? fReadTap() : tab === "wind" ? wReadTap() : tab === "temp" ? tReadTap() : tab === "soil" ? oReadTap() : tab === "radar" ? (tapAt && setPin("")) : tab === "catch" ? null : tab === "outlook" && aMode === "skill" ? skTap(tapAt) : readTap();
 map.on("click", ev => { if (agroDrawing) { agroDrawing.mark ? agroMarkAt(ev.latlng) : agroDrawAdd(ev.latlng); return; } if (pickRow) { pickDone(ev.latlng); return; } if (dotMode && tab === "rain") { addDot(ev.latlng); return; } tapAt = ev.latlng; readAnyTap(); });
 
 // A notice on the Rainfall tab when the running map has a problem: it hasn't been updated for over an hour (the
@@ -3354,7 +3371,7 @@ function fitMap(){
   const el = $("map");
   if (innerWidth >= 1000 && $("cols")) document.documentElement.style.setProperty("--colH", Math.max(300, Math.round(innerHeight - $("cols").getBoundingClientRect().top - 8)) + "px");
   if (el.classList.contains("full")) { map.invalidateSize(); return; }   // full screen: leave it filling the screen
-  if (tab === "wind" || (tab === "outlook" && aMode !== "agro")) { el.style.height = ""; return; }   // no map on these
+  if (tab === "wind" || (tab === "outlook" && !aMap())) { el.style.height = ""; return; }   // no map on these
   if (tab === "outlook" && innerWidth < 1000) { el.style.width = ""; el.style.minHeight = "240px"; el.style.height = Math.round(Math.max(240, innerHeight * 0.58)) + "px"; map.invalidateSize(); return; }
   twoCol();
   if (innerWidth >= 1000) {   // a computer: a square map in the left half, as big as the screen height allows
@@ -5346,7 +5363,7 @@ function setTab(t, first){
   const only = {rain: "rainOnly", catch: "catchOnly", storms: "stormOnly", fc: "fcOnly", radar: "radarOnly", outlook: "outOnly", wind: "windOnly", temp: "tempOnly", soil: "soilOnly"}[t];
   document.querySelectorAll(".rainOnly, .catchOnly, .stormOnly, .fcOnly, .radarOnly, .outOnly, .windOnly, .tempOnly, .soilOnly").forEach(el => el.hidden = !el.classList.contains(only));
   $("subRain").hidden = t !== "rain"; $("subStorm").hidden = t !== "storms"; $("subFc").hidden = t !== "fc"; $("subRadar").hidden = t !== "radar"; $("subOut").hidden = t !== "outlook"; $("subWind").hidden = t !== "wind"; $("subTemp").hidden = t !== "temp"; $("subSoil").hidden = t !== "soil";
-  $("map").hidden = (t === "outlook" && aMode !== "agro") || t === "wind";   // Agronomy's outlooks are just links; Wind is a chart page
+  $("map").hidden = (t === "outlook" && !aMap()) || t === "wind";   // Agronomy's outlooks are just links; Wind is a chart page
   if (t !== "radar") rClear();
   map.getContainer().classList.toggle("nolabel", t === "radar");
   if (t !== "storms") sLoop(false);
@@ -5405,8 +5422,8 @@ function setTab(t, first){
     if (idx) show();
   }
   townsForZoom(); fitMap();
-  if (t !== "outlook" || aMode === "agro") map.invalidateSize();
-  if (t !== "outlook") agroHide();
+  if (t !== "outlook" || aMap()) map.invalidateSize();
+  if (t !== "outlook") { agroHide(); skHide(); }
 }
 $("tRain").onclick = () => tab !== "rain" && setTab("rain");
 $("tCatch").onclick = () => tab !== "catch" && setTab("catch");
@@ -5626,7 +5643,7 @@ async function fTiming(){
 // Agronomy tab, paddock layers: Google Earth files (KML, or KMZ = zipped KML with its pictures) opened from the
 // phone and drawn on the map: shapes with their colours, points, and picture overlays (elevation, yield, NDVI
 // layers). The files are kept on this phone (IndexedDB) so they're there next time; nothing is uploaded.
-let aMode = "links", AGRO = [];   // the Extras tab always opens on Outlooks; AGRO: [{id, name, layer, bounds, on}]
+function aMap(){ return aMode === "agro" || aMode === "skill"; }   // the Extras pages with a map
 const agroGroup = L.layerGroup();
 const agroDB = () => new Promise((ok, no) => { const r = indexedDB.open("agro", 1);
   r.onupgradeneeded = () => r.result.createObjectStore("files", {keyPath: "id"}); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -5913,7 +5930,8 @@ function agroZoom(a){ if (a && a.bounds && a.bounds.isValid()) map.fitBounds(a.b
 let agroLoaded = false;
 async function agroShow(){
   [...$("aMode").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.m === aMode));
-  $("agroPane").hidden = aMode !== "agro"; $("linksPane").hidden = aMode === "agro";
+  $("agroPane").hidden = aMode !== "agro"; $("linksPane").hidden = aMode !== "links"; $("skillPane").hidden = aMode !== "skill";
+  if (aMode === "skill") skShow(); else skHide();
   if (aMode !== "agro") { agroHide(); return; }
   const first = !agroShow.seen; agroShow.seen = true;
   await agroLoad(); agroSync(); agroFsDraw();
@@ -6012,6 +6030,90 @@ async function agroDrawDone(){
   agroListDraw(); agroSync();
 }
 function agroHide(){ document.body.classList.remove("agrotab"); agroSync(); }
+
+// Model scores (Extras): how often each rain model got the day right, square by square (data/skill_map.json, from
+// skillmap.py). "Right" = the forecast in the same group as the rain that fell: dry (under 1 mm), 1–10, 10–25, 25 mm+.
+let SKM = null, skModel = "best", skLead = "A", skLayer = null, skSel = null, skFitted = false;
+const SK_MIN = 4;   // rain days a square needs before it's coloured
+const SK_NAME = {namrex: "Namrex AI", aifs: "ECMWF AI", ecmwf: "ECMWF", gfs: "GFS", wn3: "Google AI", ukmo_seamless: "UK Met Office",
+  icon_seamless: "ICON (Germany)", jma_seamless: "JMA (Japan)", bom_access_global: "ACCESS-G (BOM)"};
+const SK_COL = {namrex: "#1b7f3b", aifs: "#8e44ad", ecmwf: "#2a7de1", gfs: "#e07b39", wn3: "#e84393", ukmo_seamless: "#d62728",
+  icon_seamless: "#17a2b8", jma_seamless: "#b8860b", bom_access_global: "#2ca02c"};
+const SK_BANDS = [[0, "#d73027", "under 30%"], [30, "#fc8d59", "30–40%"], [40, "#fee08b", "40–50%"], [50, "#d9ef8b", "50–60%"], [60, "#91cf60", "60–70%"], [70, "#1a9850", "70%+"]];
+const skPctCol = p => { let c = SK_BANDS[0][1]; for (const [t, col] of SK_BANDS) if (p >= t) c = col; return c; };
+const skEsc = x => String(x).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function skCell(m, i){ const a = SKM && SKM.sq[m] && SKM.sq[m][skLead] && SKM.sq[m][skLead][i]; return a && a[1] >= SK_MIN ? {pct: 100 * a[0] / a[1], n: a[1], over: a[2], right: a[0]} : null; }
+function skRank(i){ return SKM.models.map(m => ({m, c: skCell(m, i)})).filter(x => x.c).sort((a, b) => b.c.pct - a.c.pct); }
+function skIndex(ll){
+  const la = SKM.lats, lo = SKM.lons, h = Math.abs(la[0] - la[1]) / 2;
+  let r = -1, c = -1;
+  la.forEach((v, k) => { if (Math.abs(v - ll.lat) <= h + 1e-6 && r < 0) r = k; });
+  lo.forEach((v, k) => { if (Math.abs(v - ll.lng) <= h + 1e-6 && c < 0) c = k; });
+  return r < 0 || c < 0 ? null : {i: r * lo.length + c, lat: la[r], lon: lo[c], h};
+}
+async function skShow(){
+  if (!SKM) { try { SKM = await getJSON("data/skill_map.json"); } catch(e){ SKM = null; } }
+  if (!SKM || !SKM.models || !SKM.models.length) { $("skTap").textContent = "The model scores aren't ready yet. They're worked out each time the forecast updates."; return; }
+  if (skModel !== "best" && !SKM.models.includes(skModel)) skModel = "best";
+  $("skModel").innerHTML = [["best", "Best model"], ...SKM.models.map(m => [m, SK_NAME[m] || m])].map(([v, t]) => `<button data-v="${v}" aria-pressed="${v === skModel}">${t}</button>`).join("");
+  [...$("skLead").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.l === skLead));
+  skDraw();
+  if (!skFitted) { skFitted = true; const h = Math.abs(SKM.lats[0] - SKM.lats[1]) / 2;
+    map.fitBounds([[SKM.lats[SKM.lats.length - 1] - h, SKM.lons[0] - h], [SKM.lats[0] + h, SKM.lons[SKM.lons.length - 1] + h]], {animate: false}); }
+  try { await agroLoad(); } catch(e){}
+  skMarks(); skTable();
+  const f = SKM.from && part(addDays(SKM.from, -1), {day: "numeric", month: "short"}), t = SKM.to && part(SKM.to, {day: "numeric", month: "short"});
+  $("skNote").textContent = `Scored over the rain days ${f ? `from 9am ${f} to 9am ${t}` : "so far"}. A forecast counts as right when it lands in the same group as the rain that fell on the gauge-corrected rain map: dry (under 1 mm), 1–10 mm, 10–25 mm or 25 mm+. Days that were dry and forecast dry don't count, or every model would look good. Each square is about 25 km; squares with fewer than ${SK_MIN} rain days are left clear. Until the site has kept enough of its own forecasts, neighbouring squares share scores from ${SKM.spots || 30} spots across the region. Namrex AI is the models blended with today's weights. A guide to how the models have done here lately, not a promise of how they'll do next.`;
+}
+function skHide(){ if (skLayer) map.removeLayer(skLayer); if (skSel) map.removeLayer(skSel); }
+function skDraw(){
+  if (skLayer) map.removeLayer(skLayer);
+  if (!SKM || tab !== "outlook" || aMode !== "skill") return;
+  const h = Math.abs(SKM.lats[0] - SKM.lats[1]) / 2, rects = [], seen = new Set();
+  SKM.lats.forEach((la, r) => SKM.lons.forEach((lo, c) => {
+    const i = r * SKM.lons.length + c;
+    let col = null;
+    if (skModel === "best") { const rk = skRank(i); if (rk.length) { col = SK_COL[rk[0].m] || "#888"; seen.add(rk[0].m); } }
+    else { const x = skCell(skModel, i); if (x) col = skPctCol(x.pct); }
+    if (col) rects.push(L.rectangle([[la - h, lo - h], [la + h, lo + h]], {stroke: false, fillColor: col, fillOpacity: 0.55, interactive: false}));
+  }));
+  skLayer = L.layerGroup(rects).addTo(map);
+  $("skKey").innerHTML = skModel === "best"
+    ? SKM.models.filter(m => seen.has(m)).map(m => `<span><i style="background:${SK_COL[m] || "#888"}"></i>${SK_NAME[m] || m}</span>`).join("") + `<span>· the model right most often in each square</span>`
+    : SK_BANDS.map(([, c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("") + `<span>· days ${SK_NAME[skModel]} was right</span>`;
+  if (tapAt && skSel) skTap(tapAt);
+}
+const skWrong = c => { const w = c.n - c.right; if (w < 1) return ""; const o = c.over / w; return o > 0.65 ? "when wrong, mostly too wet" : o < 0.35 ? "when wrong, mostly too dry" : "wrong both ways"; };
+function skTap(ll){
+  if (!SKM || !ll) return;
+  const q = skIndex(ll);
+  if (skSel) map.removeLayer(skSel);
+  if (!q) { $("skTap").textContent = "No scores there: the scores cover the Downs and SEQ (the rain map's area)."; return; }
+  skSel = L.rectangle([[q.lat - q.h, q.lon - q.h], [q.lat + q.h, q.lon + q.h]], {color: "#111", weight: 2, fill: false, interactive: false}).addTo(map);
+  const rk = skRank(q.i), lead = {A: "1–2 days before", B: "3–4 days before", C: "5+ days before"}[skLead];
+  $("skTap").innerHTML = rk.length
+    ? `<b>This square</b> (about 25 km) · forecasts made ${lead}:<ol>${rk.map(x => `<li><b>${SK_NAME[x.m] || x.m}</b> ${Math.round(x.c.pct)}% <span class="lo">(${Math.round(x.c.n)} rain days${skWrong(x.c) ? ", " + skWrong(x.c) : ""})</span></li>`).join("")}</ol>`
+    : `Not enough rain days scored in this square yet.`;
+}
+function skMarks(){
+  const out = [];
+  for (const a of (typeof AGRO !== "undefined" ? AGRO : [])){
+    if (!String(a.id).startsWith("mark-")) continue;
+    a.layer.eachLayer(l => { if (!l.getLatLng) return; const nm = (l.feature && l.feature.properties && l.feature.properties.Name) || a.name;
+      const q = skIndex(l.getLatLng()), rk = q ? skRank(q.i) : [];
+      out.push(`<li><b>${skEsc(nm)}</b>: ${rk.length ? `${SK_NAME[rk[0].m] || rk[0].m} ${Math.round(rk[0].c.pct)}%${rk[1] ? `, then ${SK_NAME[rk[1].m] || rk[1].m} ${Math.round(rk[1].c.pct)}%` : ""}` : "not enough days yet"}</li>`); });
+  }
+  $("skMarks").innerHTML = out.length ? `<div class="sktap"><b>Your marks</b> · best model at each (worked out on this phone):<ul style="margin:4px 0 0;padding-left:20px">${out.join("")}</ul></div>` : "";
+}
+function skTable(){
+  const rows = SKM.models.map(m => { const a = (SKM.sq[m] || {})[skLead] || []; let r = 0, n = 0, o = 0, k = 0;
+    for (const x of a) if (x[1] > 0) { r += x[0]; n += x[1]; o += x[2]; k++; }
+    return {m, pct: n ? 100 * r / n : null, days: k ? n / k : 0, c: {n, right: r, over: o}}; }).sort((a, b) => (b.days >= SK_MIN) - (a.days >= SK_MIN) || (b.pct || 0) - (a.pct || 0));
+  $("skTable").innerHTML = `<table class="sktbl"><tr><th>Whole area</th><th class="n">Right</th><th class="n">Rain days</th><th>When wrong</th></tr>${rows.map(x =>
+    `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${SK_COL[x.m] || "#888"};margin-right:5px"></i>${SK_NAME[x.m] || x.m}</td><td class="n">${x.days >= SK_MIN && x.pct != null ? Math.round(x.pct) + "%" : "–"}</td><td class="n">${Math.round(x.days)}</td><td>${x.days >= SK_MIN ? (skWrong(x.c) || "–").replace("when wrong, ", "") : "not enough days yet"}</td></tr>`).join("")}</table>`;
+}
+$("skModel").onclick = e => { const b = e.target.closest("button"); if (!b) return; skModel = b.dataset.v; [...$("skModel").children].forEach(x => x.setAttribute("aria-pressed", x === b)); skDraw(); };
+$("skLead").onclick = e => { const b = e.target.closest("button"); if (!b) return; skLead = b.dataset.l; [...$("skLead").children].forEach(x => x.setAttribute("aria-pressed", x === b)); skDraw(); skMarks(); skTable(); };
 // Your paddock layers on every map (Rainfall, Forecast, Radar, Storms...), not just My Locations, unless "On all maps"
 // is turned off. They're only ever on this phone or computer. Elsewhere they can't be tapped, so tapping the map still
 // reads the rain there.
@@ -6032,7 +6134,7 @@ function agroSync(){
   markLabels();
 }
 $("aMode").onclick = e => { const b = e.target.closest("button"); if (!b) return; aMode = b.dataset.m;
-  $("map").hidden = aMode !== "agro"; if (aMode === "agro") { fitMap(); map.invalidateSize(); } agroShow(); };
+  $("map").hidden = !aMap(); if (aMap()) { fitMap(); map.invalidateSize(); } agroShow(); };
 $("agroOp").oninput = agroOpacity;
 $("agroAll").checked = agroAll;
 $("agroMarkBtn").onclick = () => { agroMarkStart(); $("map").scrollIntoView({block: "nearest", behavior: "smooth"}); };

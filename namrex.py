@@ -257,7 +257,8 @@ def history(force=False):
     for d in days:
         o = observed(d)
         ob = [obs_at(o, la, lo) for la, lo in spots]
-        day = {"obs": None, "m": {}, "fc": {}}
+        day = {"obs": None, "m": {}, "fc": {}, "sf": {},   # sf, so: each spot's forecast and observed rain, for the scorecard map (skillmap.py)
+               "so": [None if v is None else round(v, 1) for v in ob]}
         have = [i for i, v in enumerate(ob) if v is not None]
         if len(have) < 10:
             continue
@@ -270,6 +271,7 @@ def history(force=False):
                 continue
             day["m"].setdefault(mk, {})[b] = round(sum(err(lst[i], ob[i]) for i in use) / len(use), 3)
             day["fc"].setdefault(mk, {})[b] = round(sum(lst[i] for i in use) / len(use), 2)
+            day["sf"].setdefault(mk, {})[b] = [None if v is None else round(v, 1) for v in lst]
         if day["m"]:
             out["days"][d] = day
     jsave(POINTS, out)

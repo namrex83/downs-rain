@@ -99,6 +99,11 @@ jobs:
         timeout-minutes: 8
         run: python -u namrex.py
 
+      - name: Model scorecard map
+        continue-on-error: true
+        timeout-minutes: 4
+        run: python -u skillmap.py
+
       - name: Google WeatherNext 3 rain map (about twice a day; last, as it's slow to fetch)
         continue-on-error: true
         timeout-minutes: 8
