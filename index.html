@@ -428,6 +428,11 @@ body.nomarknames .leaflet-tooltip.marktip{display:none}
 #fTiming.full .tmday{position:sticky;bottom:10px;left:auto;transform:none;margin:10px auto 0;width:max-content}
 .gsearch{display:flex;align-items:center;gap:8px;margin:0 0 8px}.gsearch input{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px 12px;border:1px solid color-mix(in srgb, var(--ink) 20%, transparent);border-radius:20px;background:var(--panel);color:var(--ink)}
 .gsearch span{font-size:.78rem;color:var(--ink-2);white-space:nowrap}
+.lookbox{display:flex;gap:12px;align-items:center;line-height:1.45;font-size:.92rem}.lookbox img{border-radius:14px;flex:none;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.lookgo{display:block;text-align:center;background:var(--accent);color:#fff;font-weight:700;text-decoration:none;border-radius:14px;padding:12px;margin:12px 0 4px}
+.lookh{margin:14px 0 6px;font-size:.95rem}.looksteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.looksteps>div{background:color-mix(in srgb, var(--accent) 7%, var(--panel));border-radius:12px;padding:10px 12px;font-size:.88rem;line-height:1.4}
+.looksteps ol{margin:6px 0 0;padding-left:20px}.looknote{font-size:.82rem;color:var(--ink-2);line-height:1.45;margin:10px 0 0}
 .agropriv{font-size:.78rem;line-height:1.35;color:var(--ink-2);background:color-mix(in srgb, #1b7f3b 9%, var(--panel));border-radius:10px;padding:6px 10px;margin:0 0 8px}
 .rdpriv{font-size:.76rem;line-height:1.4;color:var(--ink-2);background:color-mix(in srgb, #1b7f3b 9%, var(--panel));border-radius:10px;padding:6px 10px;margin:4px 0 8px}
 .rdpriv summary{cursor:pointer;list-style:none} .rdpriv summary::-webkit-details-marker{display:none}
@@ -1017,6 +1022,19 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
       <div id="skMarks"></div>
       <div id="skTable"></div>
       <p class="sknote" id="skNote"></p>
+    </div>
+    <div id="lookPane" hidden>
+      <div class="lookbox">
+        <img src="look/icon-192.png" alt="" width="64" height="64">
+        <div><b>Namrex Look</b> — the simple everyday forecast. Today at a glance (a picture, temperature, chance of rain, wind and a one-line summary), the next 18 hours, and the week ahead. The same Namrex AI rain forecast as this site, made easy.</div>
+      </div>
+      <a class="lookgo" href="look/">Open Namrex Look ›</a>
+      <h4 class="lookh">Put it on your phone's home screen, like an app</h4>
+      <div class="looksteps">
+        <div><b>iPhone / iPad</b> (in Safari)<ol><li>Tap <b>Open Namrex Look</b> above.</li><li>Tap the <b>Share</b> button <span aria-hidden="true">(the square with the arrow pointing up ⬆️)</span>.</li><li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol></div>
+        <div><b>Android</b> (in Chrome)<ol><li>Tap <b>Open Namrex Look</b> above.</li><li>Tap the <b>⋮</b> menu at the top right.</li><li>Tap <b>Add to Home screen</b> (or <b>Install app</b>), then <b>Add</b>.</li></ol></div>
+      </div>
+      <p class="looknote">The <b>Look</b> icon then sits on your home screen and opens straight to your forecast. It remembers your town, or tap 📍 for your exact spot. Pull down at the top to refresh.</p>
     </div>
     <div id="linksPane" hidden>
     <div class="eyebrow">Long-range outlooks · Bureau of Meteorology</div>
@@ -6050,7 +6068,7 @@ function agroZoom(a){ if (a && a.bounds && a.bounds.isValid()) map.fitBounds(a.b
 let agroLoaded = false;
 async function agroShow(){
   [...$("aMode").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.m === aMode));
-  $("agroPane").hidden = aMode !== "agro"; $("linksPane").hidden = aMode !== "links"; $("skillPane").hidden = aMode !== "skill";
+  $("agroPane").hidden = aMode !== "agro"; $("linksPane").hidden = aMode !== "links"; $("skillPane").hidden = aMode !== "skill"; $("lookPane").hidden = aMode !== "look";
   if (aMode === "skill") skShow(); else skHide();
   if (aMode !== "agro") { agroHide(); return; }
   const first = !agroShow.seen; agroShow.seen = true;
@@ -6256,7 +6274,6 @@ function agroSync(){
   markLabels();
 }
 $("aMode").onclick = e => { const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.m === "look") { location.href = "look/"; return; }   // Namrex Look: its own simple page
   aMode = b.dataset.m;
   $("map").hidden = !aMap(); if (aMap()) { fitMap(); map.invalidateSize(); } agroShow(); };
 $("agroOp").oninput = agroOpacity;
