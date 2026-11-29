@@ -770,7 +770,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
   <div class="controls catchOnly" id="cControls" hidden>
     <div class="field cshowfield"><div class="seg" id="cShow"><button data-s="lines" aria-pressed="true">🚉 River lines</button><button data-s="table" aria-pressed="false">📋 Table</button><button data-s="map" aria-pressed="false">🗺 Map</button></div></div>
     <div class="field cMapOnly"><span class="eyebrow">Rain on the map</span>
-      <div class="seg" id="cView"><button data-v="today" aria-pressed="false">To 9am</button><button data-v="two" aria-pressed="false">2 days</button><button data-v="week" aria-pressed="false">7 days</button><button data-v="fortnight" aria-pressed="false">14 days</button><button data-v="season" aria-pressed="false">Season</button><button data-v="none" aria-pressed="true">Off</button></div></div>
+      <div class="seg" id="cView"><button data-v="today" aria-pressed="false">Since 9am</button><button data-v="day" aria-pressed="false">To 9am</button><button data-v="two" aria-pressed="false">2 days</button><button data-v="week" aria-pressed="false">7 days</button><button data-v="fortnight" aria-pressed="false">14 days</button><button data-v="season" aria-pressed="false">Season</button><button data-v="none" aria-pressed="true">Off</button></div></div>
     <div class="field rangefield copfield cMapOnly"><label for="cOp">See-through</label><input type="range" id="cOp" min="0.2" max="1" step="0.05" value="0.6" aria-label="Rain layer see-through"></div>
     <div class="field"><span class="eyebrow">Area</span>
       <div class="seg" id="cRegion"><button data-r="dd" aria-pressed="true">Downs</button><button data-r="seq" aria-pressed="false">SE coast</button><button data-r="wide" aria-pressed="false">Wide Bay</button><button data-r="border" aria-pressed="false">Border</button></div></div>
@@ -1647,7 +1647,7 @@ function rainChip(mm){
 const cMapBox = document.createElement("div"); cMapBox.className = "cmapbox"; cMapBox.hidden = true; map.getContainer().appendChild(cMapBox);
 function showAvMax(){   // the picked catchment's Av and Max for the period on the map, in a box at the top of the map
   const id = $("catchSel").value, v = AVMAX[id], c = CATCH && CATCH.find(x => x.id === id);
-  const per = cView === "today" ? `So far to 9am ${part(runningEnd(), {weekday: "short"})}` : cView === "two" && CMETA && CMETA.from ? `From 9am ${part(addDays(CMETA.from, -1), {weekday: "short"})} to now` : {day: "Latest day", fortnight: "Last 14 days", season: "Season"}[cView] || "Last 7 days";
+  const per = cView === "today" ? `Since 9am ${part(addDays(runningEnd(), -1), {weekday: "short"})}, to now` : cView === "day" && idx && idx.days.length ? `9am ${part(addDays(idx.days[idx.days.length - 1], -1), {weekday: "short"})} to 9am ${part(idx.days[idx.days.length - 1], {weekday: "short"})}` : cView === "two" && CMETA && CMETA.from ? `From 9am ${part(addDays(CMETA.from, -1), {weekday: "short"})} to now` : {day: "Latest day", fortnight: "Last 14 days", season: "Season"}[cView] || "Last 7 days";
   cMapBox.hidden = !(tab === "catch" && v && c);
   if (!cMapBox.hidden) cMapBox.innerHTML = `<span class="cn">${c.name.replace(/ \(.*\)$/, "").replace(/^Condamine River,? /, "Condamine ")} · ${per}</span><span class="nums">Av: ${rainChip(v.av)} · Max: ${rainChip(v.mx)} mm</span>`;
 }
