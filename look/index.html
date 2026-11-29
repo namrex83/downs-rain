@@ -63,7 +63,7 @@ h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink
   <h2>Next 7 days</h2>
   <div class="card days" id="days"></div>
   <a class="full" href="../index.html">More detail on the full site ›</a>
-  <p class="foot">Rain from <b>Namrex AI</b> (the weather models blended by how well each has done here lately); chance of rain from ECMWF's 51-run ensemble; storms from the storm models; temperature, cloud and wind via Open-Meteo. Days run 10am to 10am, as rain gauges are read. A forecast, not a promise: for warnings always check the <a href="https://www.bom.gov.au/qld/warnings/" target="_blank" rel="noopener">Bureau of Meteorology</a>.<br>© 2026 Namrex Weather Co.</p>
+  <p class="foot">Rain from <b>Namrex AI</b> (the weather models blended by how well each has done here lately); chance of rain from ECMWF's 51-run ensemble; storms from the storm models; temperature, cloud, wind and humidity via Open-Meteo. Days run 10am to 10am, as rain gauges are read. A forecast, not a promise: for warnings always check the <a href="https://www.bom.gov.au/qld/warnings/" target="_blank" rel="noopener">Bureau of Meteorology</a>.<br>© 2026 Namrex Weather Co.</p>
 </div>
 <script>
 "use strict";
@@ -99,7 +99,7 @@ function dayAt(k){
   const om = OM && OM.daily ? OM.daily.time.indexOf(d) : -1, g = (key) => om >= 0 && OM.daily[key] ? OM.daily[key][om] : null;
   let chance = ch != null ? Math.round(ch) : g("precipitation_probability_max");
   return {d, mm, chance, storm: stormAt(k, lat, lon), hi: g("temperature_2m_max"), lo: g("temperature_2m_min"), cloud: g("cloud_cover_mean"), gust: g("wind_gusts_10m_max"),
-    wind: g("wind_speed_10m_max"), dir: g("wind_direction_10m_dominant")};
+    wind: g("wind_speed_10m_max"), dir: g("wind_direction_10m_dominant"), dew: g("dew_point_2m_mean"), feels: g("apparent_temperature_max")};
 }
 // the picture, the sky colours and a few words for a day
 function look(x){
@@ -118,6 +118,8 @@ function sentence(x, L){
   const warm = x.hi == null ? "" : x.hi >= 35 ? "Hot" : x.hi >= 30 ? "Warm" : x.hi >= 22 ? "Mild" : x.hi >= 15 ? "Cool" : "Cold";
   const wetWord = /storm|rain|shower/i.test(L.word);
   parts.push(`${warm ? warm + (wetWord ? " with " : " and ") + L.word.toLowerCase() : L.word}${x.hi != null ? `, top of ${Math.round(x.hi)}°` : ""}.`);
+  if (x.dew != null && x.dew >= 21) parts.push("Humid and sticky.");
+  else if (x.dew != null && x.dew >= 18) parts.push("A bit humid.");
   if (x.chance != null) {
     const r = mmRange(x.mm);
     parts.push(x.chance < 10 ? "Little chance of rain." : `${x.chance}% chance of rain${r ? `, ${x.chance >= 40 ? "about " : "if it comes, about "}${r}` : ""}.`);
@@ -143,9 +145,10 @@ function draw(){
   $("today").innerHTML = `<div class="where">${esc(HERE.name)} · ${evening ? "Tomorrow, " : ""}${wd(x.d, true)}</div>
     <div class="big" aria-hidden="true">${L.ic}</div>
     ${cur != null ? `<div class="now">${cur}°${evening ? '<small style="font-size:.9rem;display:block;color:var(--ink2);margin-top:4px">now</small>' : ""}</div>` : ""}
+    ${!evening && OM && OM.current && OM.current.apparent_temperature != null && Math.abs(OM.current.apparent_temperature - OM.current.temperature_2m) >= 2 ? `<div class="hl">Feels like ${Math.round(OM.current.apparent_temperature)}°</div>` : ""}
     <div class="hl">${x.hi != null ? `High ${Math.round(x.hi)}° · Low ${Math.round(x.lo)}°` : L.word}</div>
     <div class="say">${sentence(x, L)}</div>
-    <div class="chips">${x.chance != null ? `<span class="chip">💧 ${x.chance}% chance</span>` : ""}${x.mm != null ? `<span class="chip">🌧 ${x.mm < 0.5 ? ((x.chance || 0) >= 30 ? "under 1 mm" : "dry") : mmRange(x.mm)}</span>` : ""}${x.storm >= 1 ? `<span class="chip">⚡ ${x.storm >= 3 ? "severe storms" : x.storm === 2 ? "storms likely" : "storms possible"}</span>` : ""}${windChip(x)}</div>`;
+    <div class="chips">${x.chance != null ? `<span class="chip">💧 ${x.chance}% chance</span>` : ""}${x.mm != null ? `<span class="chip">🌧 ${x.mm < 0.5 ? ((x.chance || 0) >= 30 ? "under 1 mm" : "dry") : mmRange(x.mm)}</span>` : ""}${x.storm >= 1 ? `<span class="chip">⚡ ${x.storm >= 3 ? "severe storms" : x.storm === 2 ? "storms likely" : "storms possible"}</span>` : ""}${windChip(x)}${!evening && OM && OM.current && OM.current.relative_humidity_2m != null ? `<span class="chip">💦 Humidity ${Math.round(OM.current.relative_humidity_2m)}%</span>` : ""}</div>`;
   function windChip(y){
     const c = !evening && OM && OM.current ? OM.current : null;   // today: the wind now; tomorrow: the day's strongest
     const spd = c ? c.wind_speed_10m : y.wind, dir = c ? c.wind_direction_10m : y.dir, gust = c ? Math.max(c.wind_gusts_10m || 0, 0) : y.gust;
@@ -181,8 +184,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", 
 async function getOM(){
   OM = null;
   const p = new URLSearchParams({latitude: HERE.lat.toFixed(3), longitude: HERE.lon.toFixed(3), timezone: "Australia/Brisbane", forecast_days: 10,
-    daily: "temperature_2m_max,temperature_2m_min,cloud_cover_mean,precipitation_probability_max,wind_gusts_10m_max,wind_speed_10m_max,wind_direction_10m_dominant",
-    current: "temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m"});
+    daily: "temperature_2m_max,temperature_2m_min,cloud_cover_mean,precipitation_probability_max,wind_gusts_10m_max,wind_speed_10m_max,wind_direction_10m_dominant,dew_point_2m_mean,apparent_temperature_max",
+    current: "temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,apparent_temperature"});
   try { const r = await fetch("https://api.open-meteo.com/v1/forecast?" + p, {cache: "no-cache"}); if (r.ok) OM = await r.json(); } catch(e){}
 }
 async function setPlace(p, save){
