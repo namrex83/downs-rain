@@ -2667,14 +2667,15 @@ async function draw(){
   // to Daily) is dropped when it arrives
   const myDraw = draw.n = (draw.n || 0) + 1;
   let got;
-  try { got = past ? await buildWeek(rng ? rng.end : latestWeek ? latestEnd : $("weekSel").value, N)
+  const build = () => buildWeek(rng ? rng.end : latestWeek ? latestEnd : $("weekSel").value, N);
+  try { got = past ? await build().catch(async () => { await new Promise(r => setTimeout(r, 2500)); return build(); })   // one retry
                : await getJSON(silo ? `data/silo/${day}.json` : `data/${day}.json`);
         if (rng ? rng.today : week && latestWeek) got = await addToday(got); }   // the latest 3 or 7 days also take in the rain since 9am today
   catch(e){
     if (myDraw !== draw.n) return;
     // just after 9am the running total restarts and can be missing briefly: show the finished day instead
     if (day === "today" && idx.days.length) { $("day").value = idx.days[idx.days.length-1]; return draw(); }
-    meta = null; if(overlay) map.removeLayer(overlay); $("tap").innerHTML = `<span class="err">${week ? "The 7-day total appears after the next finished day." : season ? "That total isn't available yet." : "That day's map isn't available yet."}</span>`; return; }
+    meta = null; if(overlay) map.removeLayer(overlay); $("tap").innerHTML = `<span class="err">${past ? "Couldn't load those days just now. Tap the button again to retry." : week ? "The 7-day total appears after the next finished day." : season ? "That total isn't available yet." : "That day's map isn't available yet."}</span>`; return; }
   if (myDraw !== draw.n) return false;   // a newer view was asked for meanwhile
   meta = got;
   const fitKey = rng ? "range" : three ? "three" : week ? "week" : fort ? "fortnight" : season ? "season" : null;
@@ -3047,7 +3048,8 @@ $("hSeg").onclick = async e => { const b = e.target.closest("button"); if (!b) r
 // Earlier weeks are added up here from the finished days' files, like the job does for the latest week,
 // so no extra files are kept. Their map is drawn from the 2 km tap-to-read grid, smoothed.
 const dayFiles = {};
-const dayJSON = d => dayFiles[d] || (dayFiles[d] = getJSON(isSilo(d) ? `data/silo/${d}.json` : `data/${d}.json`));
+const dayJSON = d => dayFiles[d] || (dayFiles[d] = getJSON(isSilo(d) ? `data/silo/${d}.json` : `data/${d}.json`)
+  .catch(e => { delete dayFiles[d]; throw e; }));   // a failed load (e.g. while the job is re-saving that day) is tried again next time
 async function buildWeek(end, N = 7){
   const want = [...Array(N)].map((_, i) => addDays(end, i - N + 1)), have = want.filter(d => idx.days.includes(d) || isSilo(d));
   if (!have.length) throw new Error("no days");
