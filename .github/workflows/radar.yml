@@ -140,7 +140,7 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 10       # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 11       # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
@@ -1316,6 +1316,7 @@ jobs:
               k = km_per_px(n)
               yy, xx = np.mgrid[0:n, 0:n]
               used = []
+              wet_spots = [(g["lat"], g["lon"]) for g in gauges if g.get("lat") is not None and g["mm"] >= 15 and not g.get("ignored")]
               for g in gauges:
                   c, r = ll_to_px(g["lat"], g["lon"], n)
                   if not (0 <= c < n and 0 <= r < n) or math.hypot(c - n / 2, r - n / 2) * k > RANGE_KM * 0.97:
@@ -1334,6 +1335,14 @@ jobs:
                           and float(np.percentile(around, 10)) >= DEAD_RADAR_MM / 2):
                       g["ignored"] = "read dry under widespread rain"
                       log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar {g['radar_mm']} mm all around")
+                      continue
+                  # a Bureau flood-warning gauge reading (nearly) nothing right beside a gauge that caught 15 mm+ (within 6 km):
+                  # most likely one that isn't reporting - e.g. "Wilsons Peak" 0 beside "Wilsons Peak (Teviot Brook)" 115 mm,
+                  # "Mt Alford" 0.2 beside "Mt Alford (Boonah)" 59 mm, Nov 2026
+                  if g.get("source") == "BOM flood" and g["mm"] <= 0.2 and any(
+                          math.hypot((g["lat"] - a) * 111, (g["lon"] - b) * 99) < 6 for a, b in wet_spots):
+                      g["ignored"] = "read nothing beside a gauge with heavy rain (probably not reporting)"
+                      log(f"  ignoring {g['name']}: gauge {g['mm']} mm beside a gauge with 15 mm+")
                       continue
                   # a Bureau flood-warning gauge reading exactly 0 under 8 mm+ of radar rain right over it: most likely one that
                   # isn't reporting (their tables show 0 for no report), not a dry spot - e.g. Darr Creek 0 under 11.6 mm, Nov 2026
@@ -1425,6 +1434,34 @@ jobs:
                   # a day the radar only partly covered (pictures missed): the radar total is missing those hours, so
                   # around the gauges the map leans on what they measured, the more so the less the radar saw (none
                   # of this when the radar covered 80% or more of the day)
+                  # where the radar clearly missed the rain (several gauges around reading 10 mm+ and over four times the
+                  # radar, e.g. behind the hinterland ranges, Nov 2026), the map there is drawn between the gauges instead of
+                  # radar with a spot at each gauge
+                  missed = [g for g in used if g["mm"] >= 10 and g["mm"] > 4 * max(g["radar_mm"], 0.5)]
+                  if len(missed) >= 2:
+                      mnum = np.zeros_like(radar)
+                      mden = np.zeros_like(radar)
+                      for g in used:
+                          c, r = g["_px"]
+                          sl, d = near(c, r, 75)
+                          w = np.exp(-(d / 25.0) ** 2)
+                          mden[sl] += w
+                          if g in missed:
+                              mnum[sl] += w
+                      frac = np.where(mden > 0, mnum / np.maximum(mden, 1e-9), 0)
+                      mtrust = np.clip((frac - 0.3) / 0.4, 0, 1) * np.clip(mden / 1.5, 0, 1)
+                      if float(mtrust.max()) > 0.05:
+                          snum = np.zeros_like(radar)
+                          sden = np.zeros_like(radar)
+                          for g in used:
+                              c, r = g["_px"]
+                              sl, d = near(c, r, 75)
+                              wi = 1.0 / (d * d + 25.0)
+                              snum[sl] += wi * g["mm"]
+                              sden[sl] += wi
+                          surf = np.where(sden > 0, snum / np.maximum(sden, 1e-12), field)
+                          field = field * (1 - mtrust) + surf * mtrust
+                          log(f"  radar missed the rain around {len(missed)} gauge(s): the map there drawn between the gauges")
                   trust = float(np.clip(1 - coverage / 0.8, 0, 1))
                   if trust > 0:
                       gnum = np.zeros_like(radar)
