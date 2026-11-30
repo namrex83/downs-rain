@@ -140,7 +140,7 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 9        # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 10       # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
@@ -1335,6 +1335,12 @@ jobs:
                       g["ignored"] = "read dry under widespread rain"
                       log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar {g['radar_mm']} mm all around")
                       continue
+                  # a Bureau flood-warning gauge reading exactly 0 under 8 mm+ of radar rain right over it: most likely one that
+                  # isn't reporting (their tables show 0 for no report), not a dry spot - e.g. Darr Creek 0 under 11.6 mm, Nov 2026
+                  if g.get("source") == "BOM flood" and g["mm"] == 0 and g["radar_mm"] >= 8:
+                      g["ignored"] = "read 0 under solid radar rain (probably not reporting)"
+                      log(f"  ignoring {g['name']}: gauge 0 mm, radar {g['radar_mm']} mm over it")
+                      continue
                   # a gauge reading under a tenth of solid radar rain over it (e.g. Brisbane 1 mm under 21 mm)
                   # is far more likely stuck, blocked or late than right: leave it out too
                   if g["radar_mm"] >= FAR_RADAR_MM and g["mm"] < g["radar_mm"] * FAR_RATIO:
@@ -1344,12 +1350,14 @@ jobs:
                   # a gauge with real rain where the radar, which saw most of the day, has none anywhere near it: more
                   # likely a gauge in the wrong place or a faulty reading than rain the radar missed (on a day the
                   # radar mostly missed, the gauges are what's left, so they stay)
-                  # (and the same where the radar saw only a sprinkle near a big reading: nothing within 8 km reaching a
-                  # sixth of what the gauge says, e.g. "The Deep Crossing" 68 mm under 0.5 mm, Nov 2026)
+                  # (and, west of the range, where the Toowoomba radar sees the Downs well, the same where it saw only a
+                  # sprinkle near a big reading: nothing within 8 km reaching a sixth of what the gauge says, e.g. Jingi
+                  # Jingi 6 mm under 0.1 mm, Nov 2026. Not in the hinterland east of the range, where the radar can read
+                  # far too low behind the hills: Mt Tamborine 80 mm under 2 mm the same day was real)
                   if coverage >= 0.8 and g["mm"] >= 5 and g.get("source") == "BOM flood":
                       ring8 = max(1, int(round(8 / k)))
                       most = float(radar[max(0, int(r) - ring8):int(r) + ring8 + 1, max(0, int(c) - ring8):int(c) + ring8 + 1].max())
-                      if most < max(0.5, g["mm"] / 6):
+                      if most < (max(0.5, g["mm"] / 6) if g["lon"] < 152.0 else 0.5):
                           g["ignored"] = "rain where the radar saw none near it" if most < 0.5 else "far more than the radar saw anywhere near it"
                           log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar at most {most:.1f} mm within 8 km")
                           continue
