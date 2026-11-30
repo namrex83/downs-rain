@@ -140,7 +140,7 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 12       # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 13       # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
@@ -1382,7 +1382,10 @@ jobs:
                   # among 0-3 mm with the radar at 2 mm, 30 Nov 2026. When the radar misses real heavy rain behind the
                   # ranges, the gauges around it read heavy too (29 Nov), so those stay.
                   if g["mm"] >= 20 and g["mm"] > 4 * max(g["radar_mm"], 0.5):
-                      nb = [m for a, b, m, i in all_pts if i != id(g) and math.hypot((g["lat"] - a) * 111, (g["lon"] - b) * 99) < 15]
+                      dist = [(math.hypot((g["lat"] - a) * 111, (g["lon"] - b) * 99), m) for a, b, m, i in all_pts if i != id(g)]
+                      nb = [m for d_, m in dist if d_ < 15]
+                      if len(nb) < 2:   # few gauges close by: the ones within 25 km (Marnhull 25.8 mm under 1.1 mm of radar,
+                          nb = [m for d_, m in dist if d_ < 25]   # Jandowae and Jingi Jingi 0, 27 Nov 2026)
                       if len(nb) >= 2 and max(nb) < 0.25 * g["mm"]:
                           g["ignored"] = "far more than the radar and every gauge around it"
                           log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar {g['radar_mm']} mm, gauges within 15 km at most {max(nb)} mm")
