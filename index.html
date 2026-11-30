@@ -1135,7 +1135,7 @@ let idx = null, meta = null, overlay = null, gaugeLayer = null, mode = "corr", v
 const isSilo = d => siloDays.includes(d);   // days before the radar record (or missed by it), from SILO's gauge-based map
 const allDays = () => [...new Set([...idx.days, ...siloDays])].sort();
 let tab = "fc";   // "rain", "fc" (forecast), "temp", "wind", "radar", "soil", "storms" or "outlook"; the page opens on Forecast
-// (Rainfall, when tapped, still opens on the day it rained, full screen on a phone)
+// (on a PC, on Rainfall when rain has fallen nearby lately, see recentRainTab; on a phone Rainfall opens full screen when tapped)
 let aMode = "links", AGRO = [];   // the Extras tab always opens on Outlooks; AGRO: [{id, name, layer, bounds, on}]
 let autoTab = true;   // still the tab picked on opening (cleared once a tab is chosen by hand)
 // after a pull-down refresh (the address has ?r=), stay on the tab you were on
@@ -1356,7 +1356,8 @@ function rainNear(m, km = STORM_NEAR.km, mmMin = STORM_NEAR.mm){
 }
 // On opening: the Rainfall tab is the first screen when it has rained (stormDay: a storm near Dalby since 9am, or rain
 // on the Downs in the day to 9am this morning); otherwise the page stays on Forecast
-async function recentRainTab(d){   // (the page used to open on Rainfall after rain; it now always opens on Forecast, Dec 2026)
+async function recentRainTab(d){   // (on a phone the page always opens on Forecast, Dec 2026; on a PC, on Rainfall after rain)
+  if (d && autoTab && tab === "fc" && !matchMedia("(max-width: 700px)").matches) setTab("rain");
 }
 async function stormDay(){
   try { if (rainNear(await getJSON("data/today.json"))) return "today"; } catch(e){}
