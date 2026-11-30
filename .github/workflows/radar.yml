@@ -140,7 +140,7 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 8        # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 9        # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
@@ -739,6 +739,8 @@ jobs:
           FWO_WORDS = {"rd": "road", "mt": "mount", "ck": "creek", "crk": "creek", "st": "street", "stn": "station", "hw": "", "tw": "",
                        "hg": "", "ds": "", "alert": "", "tm": "", "al": "", "aws": "", "automatic": "", "manual": "", "po": "",
                        "post": "", "office": "", "the": "", "nth": "north", "sth": "south", "upr": "upper", "lwr": "lower"}
+          FWO_SKIP = {"macalister", "deep crossing"}   # Bureau gauges never used: "Macalister" (another site of that name, usually not working,
+                                            # per the owner), "The Deep Crossing" (a Border Rivers gauge, placed near Tara by its name)
           HEALTH_MISS = None   # this run's running map: flood-warning gauges with 10 mm+ where the radar has under 1.5 mm
           FWO = None   # this run's tables: {"days": {day: {name: mm}}, "today": {name: mm}, "day_now": day, "pos": {name: (lat, lon)}}
 
@@ -813,6 +815,8 @@ jobs:
                           continue
                       name = c[0]
                       k = fwo_key(name)
+                      if k in FWO_SKIP:
+                          continue
                       ll = pos.get(k) or pos.get(fwo_key(re.sub(r"\(.*?\)", "", name)))
                       if not ll:
                           continue
@@ -1340,11 +1344,14 @@ jobs:
                   # a gauge with real rain where the radar, which saw most of the day, has none anywhere near it: more
                   # likely a gauge in the wrong place or a faulty reading than rain the radar missed (on a day the
                   # radar mostly missed, the gauges are what's left, so they stay)
+                  # (and the same where the radar saw only a sprinkle near a big reading: nothing within 8 km reaching a
+                  # sixth of what the gauge says, e.g. "The Deep Crossing" 68 mm under 0.5 mm, Nov 2026)
                   if coverage >= 0.8 and g["mm"] >= 5 and g.get("source") == "BOM flood":
                       ring8 = max(1, int(round(8 / k)))
-                      if float(radar[max(0, int(r) - ring8):int(r) + ring8 + 1, max(0, int(c) - ring8):int(c) + ring8 + 1].max()) < 0.5:
-                          g["ignored"] = "rain where the radar saw none near it"
-                          log(f"  ignoring {g['name']}: gauge {g['mm']} mm, no radar rain within 8 km")
+                      most = float(radar[max(0, int(r) - ring8):int(r) + ring8 + 1, max(0, int(c) - ring8):int(c) + ring8 + 1].max())
+                      if most < max(0.5, g["mm"] / 6):
+                          g["ignored"] = "rain where the radar saw none near it" if most < 0.5 else "far more than the radar saw anywhere near it"
+                          log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar at most {most:.1f} mm within 8 km")
                           continue
                   g["_px"] = (c, r)
                   used.append(g)
