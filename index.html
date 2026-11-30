@@ -5521,6 +5521,10 @@ function setTab(t, first){
   if (t === "outlook" && tab !== "outlook") aMode = newSeen ? "links" : "skill";   // while Model scores is new, Extras opens on it   // Extras always opens on Outlooks
   tab = t;
   try { localStorage.setItem("tab", t); } catch(e){}
+  // on a phone, Rainfall opens with the map full screen (the same button brings the page back)
+  if (t === "rain" && tab_prev !== "rain" && fsBtn && matchMedia("(max-width: 700px)").matches && !$("map").classList.contains("full"))
+    setTimeout(() => { if (tab === "rain") setFull(true); }, 60);
+  if (t !== "rain" && tab_prev === "rain" && $("map").classList.contains("full")) setFull(false);
   document.body.classList.toggle("fcwide", t === "fc"); document.body.classList.toggle("extrastab", t === "outlook");
   $("disclaimer").innerHTML = "<b>Disclaimer:</b> " + DISCLAIMER[t] + " " + DISCLAIMER_END;
   $("tRain").setAttribute("aria-pressed", t === "rain"); $("tCatch").setAttribute("aria-pressed", t === "catch"); $("tStorm").setAttribute("aria-pressed", t === "storms"); $("tFc").setAttribute("aria-pressed", t === "fc"); $("tRadar").setAttribute("aria-pressed", t === "radar"); $("tWind").setAttribute("aria-pressed", t === "wind"); $("tTemp").setAttribute("aria-pressed", t === "temp"); $("tSoil").setAttribute("aria-pressed", t === "soil"); $("tOut").setAttribute("aria-pressed", t === "outlook");
