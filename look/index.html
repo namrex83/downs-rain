@@ -64,6 +64,11 @@ h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink
 .hours .hw{font-size:.68rem;color:var(--ink2);margin-top:2px}
 .hhead{margin-top:14px;font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);font-weight:700}
 .foot.src{font-size:.72rem;margin-top:2px}
+a.alert{display:block;text-decoration:none}
+.radarlink{display:block;text-align:center;text-decoration:none;font-weight:700;color:var(--accent);background:var(--card);border-radius:14px;padding:10px;margin:0 0 14px;box-shadow:0 3px 12px rgba(15,34,53,.1)}
+.nowcast{margin:10px auto 0;display:inline-block;border-radius:12px;padding:7px 12px;font-weight:700;font-size:.98rem;background:#dbeafe;color:#0b3a75}
+.nowcast.lv3,.nowcast.lv4{background:#bfdbfe}.nowcast.lv5,.nowcast.lv6{background:#1d4ed8;color:#fff}
+.hl.stn{font-size:.8rem;margin-top:2px}
 </style>
 </head>
 <body>
@@ -160,20 +165,27 @@ function draw(){
   if (evening) k0 = LOOK.days.indexOf(addDays(today, 1));
   const x = dayAt(k0), L = look(x);
   document.body.style.setProperty("--sky1", L.sky[0]); document.body.style.setProperty("--sky2", L.sky[1]);
-  const cur = OM && OM.current ? Math.round(OM.current.temperature_2m) : null;
+  const ST = station();
+  const cur = ST ? Math.round(ST.t) : OM && OM.current ? Math.round(OM.current.temperature_2m) : null;
+  const NC = nowcast();
+  const si = OM && OM.daily && OM.daily.sunrise ? OM.daily.time.indexOf(x.d) : -1;
+  const sun = si >= 0 ? `<span class="chip">🌅 ${OM.daily.sunrise[si].slice(11)} · 🌇 ${OM.daily.sunset[si].slice(11)}</span>`.replace(/(\d\d):(\d\d)/g, (m, h, mi) => `${+h % 12 || 12}:${mi}${+h < 12 ? "am" : "pm"}`) : "";
   $("today").innerHTML = `<div class="where">${esc(HERE.name)} · ${evening ? "Tomorrow, " : ""}${wd(x.d, true)}</div>
     <div class="big" aria-hidden="true">${L.ic}</div>
     ${cur != null ? `<div class="now">${cur}°${evening ? '<small style="font-size:.9rem;display:block;color:var(--ink2);margin-top:4px">now</small>' : ""}</div>` : ""}
+    ${ST ? `<div class="hl stn">Now at ${esc(ST.name)} (Bureau), ${clock(ST.when)}</div>` : ""}
+    ${NC ? `<div class="nowcast lv${NC.lv}">🌧 ${NC.msg}</div>` : ""}
     ${!evening && OM && OM.current && OM.current.apparent_temperature != null && Math.abs(OM.current.apparent_temperature - OM.current.temperature_2m) >= 2 ? `<div class="hl">Feels like ${Math.round(OM.current.apparent_temperature)}°</div>` : ""}
     <div class="hl">${x.hi != null ? `High ${Math.round(x.hi)}° · Low ${Math.round(x.lo)}°` : L.word}</div>
     <div class="say">${sentence(x, L)}</div>
-    <div class="chips">${x.chance != null ? `<span class="chip">💧 ${x.chance}% chance</span>` : ""}${x.mm != null ? `<span class="chip">🌧 ${x.mm < 0.5 ? ((x.chance || 0) >= 30 ? "under 1 mm" : "dry") : mmRange(x.mm)}</span>` : ""}${x.storm >= 1 ? `<span class="chip">⚡ ${x.storm >= 3 ? "severe storms" : x.storm === 2 ? "storms likely" : "storms possible"}</span>` : ""}${windChip(x)}${!evening && OM && OM.current && OM.current.relative_humidity_2m != null ? `<span class="chip">💦 Humidity ${Math.round(OM.current.relative_humidity_2m)}%</span>` : ""}</div>
+    <div class="chips">${x.chance != null ? `<span class="chip">💧 ${x.chance}% chance</span>` : ""}${x.mm != null ? `<span class="chip">🌧 ${x.mm < 0.5 ? ((x.chance || 0) >= 30 ? "under 1 mm" : "dry") : mmRange(x.mm)}</span>` : ""}${x.storm >= 1 ? `<span class="chip">⚡ ${x.storm >= 3 ? "severe storms" : x.storm === 2 ? "storms likely" : "storms possible"}</span>` : ""}${windChip(x)}${!evening && ST && ST.rh != null ? `<span class="chip">💦 Humidity ${Math.round(ST.rh)}%</span>` : !evening && OM && OM.current && OM.current.relative_humidity_2m != null ? `<span class="chip">💦 Humidity ${Math.round(OM.current.relative_humidity_2m)}%</span>` : ""}${sun}</div>
     ${(() => { const q = qldNow(); q.setUTCMinutes(0, 0, 0); q.setUTCHours(q.getUTCHours() + 3 - q.getUTCHours() % 3);   // the next 3-hourly times, 18 hours
       const ts = [0, 3, 6, 9, 12, 15].map(h => new Date(q.getTime() + h * 3600e3).toISOString().slice(0, 16));
       const st = hourStrip(ts); return st ? `<div class="hhead">Next 18 hours</div>${st}` : ""; })()}`;
   function windChip(y){
     const c = !evening && OM && OM.current ? OM.current : null;   // today: the wind now; tomorrow: the day's strongest
-    const spd = c ? c.wind_speed_10m : y.wind, dir = c ? c.wind_direction_10m : y.dir, gust = c ? Math.max(c.wind_gusts_10m || 0, 0) : y.gust;
+    let spd = c ? c.wind_speed_10m : y.wind, dir = c ? c.wind_direction_10m : y.dir, gust = c ? Math.max(c.wind_gusts_10m || 0, 0) : y.gust;
+    if (!evening && ST && ST.spd != null) { spd = ST.spd; gust = ST.gust || 0; dir = ST.dir === "CALM" ? null : COMP_DEG[ST.dir] ?? dir; }   // the station's own reading
     if (spd == null) return "";
     return `<span class="chip">${WIND_SVG} ${c ? "Now " : ""}${from(dir)} ${Math.round(spd)} km/h${gust >= spd + 8 ? `, gusts ${Math.round(gust)}` : ""} ${arrow(dir)}</span>`;
   }
@@ -181,6 +193,9 @@ function draw(){
   const al = [];
   for (const k of [k0, k0 + 1]) { if (k >= LOOK.days.length) continue; const s = stormAt(k, HERE.lat, HERE.lon);
     if (s >= 3) al.push(`<div class="alert red">⚠️ Severe storms possible ${k === k0 ? "today" : wd(LOOK.days[k], true)}<small>Check the Bureau's warnings before heading out.</small></div>`); }
+  for (const w of warnings()) al.unshift(`<a class="alert ${/severe|major|emergency|watch and act|evacuat/i.test(w.title) ? "red" : "orange"}" href="${esc(w.link || "https://www.bom.gov.au/qld/warnings/")}" target="_blank" rel="noopener">⚠️ ${esc(w.title)}<small>Bureau of Meteorology warning · tap for details</small></a>`);
+  const rl = radarLink();
+  al.push(`<a class="radarlink" href="${rl.url}" target="_blank" rel="noopener">📡 Live radar · ${rl.name} (Bureau) ›</a>`);
   $("alerts").innerHTML = al.join("");
   const rows = [];
   for (let k = k0 + 1; k < Math.min(LOOK.days.length, k0 + 8); k++){
@@ -228,17 +243,65 @@ const windWord = k => k < 10 ? "Light" : k < 20 ? "Gentle" : k < 30 ? "Moderate"
 const arrow = deg => deg == null ? "" : `<span style="display:inline-block;transform:rotate(${deg + 180}deg)" aria-hidden="true">↑</span>`;   // points the way it's blowing
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 
+// from the site's own data (the radar job, every ~10 minutes): Bureau station readings, the Bureau's Queensland warnings,
+// where it's raining now and which way the rain is moving
+let EX = {};
+async function getExtra(){
+  const g = async f => { try { const r = await fetch(`../data/${f}?v=` + Date.now()); return r.ok ? await r.json() : null; } catch(e){ return null; } };
+  const [obs, warn, now, mo] = await Promise.all([g("obs.json"), g("warnings.json"), g("now_rain.json"), g("motion.json")]);
+  EX = {obs, warn, now, mo};
+}
+const km = (a, b, c, d) => Math.hypot((a - c) * 111.2, (b - d) * 111.2 * Math.cos((a + c) / 2 * Math.PI / 180));
+function station(){   // the nearest Bureau station within 40 km with a reading in the last 90 minutes
+  const st = EX.obs && EX.obs.stations; if (!st) return null;
+  let best = null, bd = 40;
+  for (const s of st){ if (s.t == null || s.lat == null) continue; const d = km(HERE.lat, HERE.lon, s.lat, s.lon); if (d < bd) { bd = d; best = s; } }
+  if (!best || !best.time) return null;
+  const t = Date.UTC(+best.time.slice(0, 4), +best.time.slice(4, 6) - 1, +best.time.slice(6, 8), +best.time.slice(8, 10) - 10, +best.time.slice(10, 12));
+  return Date.now() - t < 90 * 60e3 ? {...best, when: t} : null;
+}
+const COMP_DEG = {N: 0, NNE: 22.5, NE: 45, ENE: 67.5, E: 90, ESE: 112.5, SE: 135, SSE: 157.5, S: 180, SSW: 202.5, SW: 225, WSW: 247.5, W: 270, WNW: 292.5, NW: 315, NNW: 337.5};
+const clock = ms => new Date(ms).toLocaleTimeString("en-AU", {timeZone: "Australia/Brisbane", hour: "numeric", minute: "2-digit"}).replace(" ", "");
+// rain now and in the next 90 minutes at the spot: the newest radar picture, moved along with the rain's measured motion
+function nowcast(){
+  const N = EX.now; if (!N || !N.lv) return null;
+  const age = (Date.now() - Date.parse(N.time)) / 60e3; if (age > 40) return null;
+  const n = N.n, k = 2 * N.range_km / n, cosl = Math.cos(N.lat * Math.PI / 180);
+  const lvAt = (xk, yk) => { let best = 0; const c0 = n / 2 + xk / k, r0 = n / 2 - yk / k;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const r = Math.floor(r0 + dr), c = Math.floor(c0 + dc);
+      if (r >= 0 && c >= 0 && r < n && c < n) best = Math.max(best, +N.lv[r * n + c]); } return best; };
+  const x = (HERE.lon - N.lon) * 111.32 * cosl, y = (HERE.lat - N.lat) * 110.57;
+  if (Math.hypot(x, y) > N.range_km * 0.95) return null;
+  const word = l => l >= 5 ? "heavy" : l >= 3 ? "moderate" : "light";
+  const now = lvAt(x, y); if (now >= 1) return {msg: `Raining here now (${word(now)})`, lv: now};
+  const u = EX.mo && EX.mo.u_kmh, v = EX.mo && EX.mo.v_kmh;
+  if (u == null || v == null) return null;
+  for (let t = 5; t <= 90; t += 5){
+    const l = lvAt(x - u * (t + age) / 60, y - v * (t + age) / 60);
+    if (l >= 1) return {msg: `Rain likely here in about ${t} minutes (${word(l)})`, lv: l};
+  }
+  return null;
+}
+// the Bureau's warnings that concern the Downs and SEQ (land warnings: not marine or coastal waters)
+const WARN_AREAS = /darling downs|granite belt|southeast coast|south east coast|maranoa|warrego|burnett|wide bay|condamine|balonne|moonie|weir river|macintyre|dumaresq|border rivers|brisbane|logan|albert|bremer|lockyer|warrill|teviot|mary river|gold coast|sunshine coast|ipswich|toowoomba|dawson|central highlands/i;
+function warnings(){
+  const it = EX.warn && EX.warn.items; if (!it) return [];
+  return it.filter(w => WARN_AREAS.test(w.title) && !/marine|coastal waters|surf|tsunami/i.test(w.title)).slice(0, 4);
+}
+const RADARS = [["Toowoomba", -27.274, 151.993, "IDR1083"], ["Brisbane", -27.718, 153.240, "IDR663"], ["Taroom", -25.696, 149.898, "IDR983"]];
+const radarLink = () => { const r = RADARS.slice().sort((a, b) => km(HERE.lat, HERE.lon, a[1], a[2]) - km(HERE.lat, HERE.lon, b[1], b[2]))[0];
+  return {name: r[0], url: `https://www.bom.gov.au/products/${r[3]}.loop.shtml`}; };
 async function getOM(){
   OM = null;
   const p = new URLSearchParams({latitude: HERE.lat.toFixed(3), longitude: HERE.lon.toFixed(3), timezone: "Australia/Brisbane", forecast_days: 10,
-    daily: "temperature_2m_max,temperature_2m_min,cloud_cover_mean,precipitation_probability_max,wind_gusts_10m_max,wind_speed_10m_max,wind_direction_10m_dominant,dew_point_2m_mean,apparent_temperature_max",
+    daily: "temperature_2m_max,temperature_2m_min,cloud_cover_mean,precipitation_probability_max,wind_gusts_10m_max,wind_speed_10m_max,wind_direction_10m_dominant,dew_point_2m_mean,apparent_temperature_max,sunrise,sunset",
     current: "temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,apparent_temperature",
     hourly: "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,is_day"});
   try { const r = await fetch("https://api.open-meteo.com/v1/forecast?" + p, {cache: "no-cache"}); if (r.ok) OM = await r.json(); } catch(e){}
 }
 async function setPlace(p, save){
   HERE = p; if (save) store.set("lookPlace", p);
-  draw(); await getOM(); draw();
+  draw(); await Promise.all([getOM(), getExtra()]); draw();
 }
 function nearestTown(lat, lon){
   let best = null, bd = 1e9;
@@ -286,7 +349,7 @@ init();
     if (pull < NEED) { show(-60, 0); ptr.classList.remove("ready"); return; }
     busy = true; svg.style.transform = ""; ptr.classList.add("spin"); show(40, 1);
     try { const r = await fetch("../data/look.json?v=" + Date.now()); if (r.ok) LOOK = await r.json(); } catch(e){}
-    await getOM(); draw();
+    await Promise.all([getOM(), getExtra()]); draw();
     setTimeout(() => { ptr.classList.remove("spin", "ready"); show(-60, 0); busy = false; }, 300);
   }, {passive: true});
 })();
