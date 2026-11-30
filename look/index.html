@@ -286,7 +286,10 @@ function nowcast(){
 const WARN_AREAS = /darling downs|granite belt|southeast coast|south east coast|maranoa|warrego|burnett|wide bay|condamine|balonne|moonie|weir river|macintyre|dumaresq|border rivers|brisbane|logan|albert|bremer|lockyer|warrill|teviot|mary river|gold coast|sunshine coast|ipswich|toowoomba|dawson|central highlands/i;
 function warnings(){
   const it = EX.warn && EX.warn.items; if (!it) return [];
-  return it.filter(w => WARN_AREAS.test(w.title) && !/marine|coastal waters|surf|tsunami/i.test(w.title)).slice(0, 4);
+  return it.map(w => ({...w, title: w.title.replace(/^\d+\/\d\d:\d\d\s+\w+\s+/, "")}))   // (drop the "30/09:55 EST" in front)
+    .filter(w => WARN_AREAS.test(w.title) && !/marine|coastal waters|surf|tsunami|cancellation/i.test(w.title)
+      && !(/final/i.test(w.title) && !/(minor|moderate|major) flood warning/i.test(w.title)))   // "Final" = it's over
+    .slice(0, 4);
 }
 const RADARS = [["Toowoomba", -27.274, 151.993, "IDR1083"], ["Brisbane", -27.718, 153.240, "IDR663"], ["Taroom", -25.696, 149.898, "IDR983"]];
 const radarLink = () => { const r = RADARS.slice().sort((a, b) => km(HERE.lat, HERE.lon, a[1], a[2]) - km(HERE.lat, HERE.lon, b[1], b[2]))[0];
