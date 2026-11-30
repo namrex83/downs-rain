@@ -140,7 +140,7 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 11       # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 12       # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
@@ -1317,6 +1317,7 @@ jobs:
               yy, xx = np.mgrid[0:n, 0:n]
               used = []
               wet_spots = [(g["lat"], g["lon"]) for g in gauges if g.get("lat") is not None and g["mm"] >= 15 and not g.get("ignored")]
+              all_pts = [(g["lat"], g["lon"], g["mm"], id(g)) for g in gauges if g.get("lat") is not None and not g.get("ignored")]
               for g in gauges:
                   c, r = ll_to_px(g["lat"], g["lon"], n)
                   if not (0 <= c < n and 0 <= r < n) or math.hypot(c - n / 2, r - n / 2) * k > RANGE_KM * 0.97:
@@ -1336,6 +1337,16 @@ jobs:
                       g["ignored"] = "read dry under widespread rain"
                       log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar {g['radar_mm']} mm all around")
                       continue
+                  # a lone big reading: 20 mm+, over four times the radar, while every gauge within 15 km (two or more) read
+                  # under a quarter of it - an outlier (a late or shifted report, or a wrong one), e.g. Mt Tamborine 80 mm
+                  # among 0-3 mm with the radar at 2 mm, 30 Nov 2026. When the radar misses real heavy rain behind the
+                  # ranges, the gauges around it read heavy too (29 Nov), so those stay.
+                  if g["mm"] >= 20 and g["mm"] > 4 * max(g["radar_mm"], 0.5):
+                      nb = [m for a, b, m, i in all_pts if i != id(g) and math.hypot((g["lat"] - a) * 111, (g["lon"] - b) * 99) < 15]
+                      if len(nb) >= 2 and max(nb) < 0.25 * g["mm"]:
+                          g["ignored"] = "far more than the radar and every gauge around it"
+                          log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar {g['radar_mm']} mm, gauges within 15 km at most {max(nb)} mm")
+                          continue
                   # a Bureau flood-warning gauge reading (nearly) nothing right beside a gauge that caught 15 mm+ (within 6 km):
                   # most likely one that isn't reporting - e.g. "Wilsons Peak" 0 beside "Wilsons Peak (Teviot Brook)" 115 mm,
                   # "Mt Alford" 0.2 beside "Mt Alford (Boonah)" 59 mm, Nov 2026
