@@ -6424,7 +6424,7 @@ function fSetSum(n, quiet){
   if (n > 0 && fModel === "chance") { fSumN = n; fModel = fPrevModel || "namrex"; startForecast(); return; }
   fSumN = n;
   [...$("fSum").children].forEach(x => x.setAttribute("aria-pressed", +x.dataset.n === n));
-  $("fDayField").hidden = n > 0; $("fChField").hidden = n > 0; fitMap(); fChance();
+  $("fDayField").hidden = n > 0; $("fChField").hidden = true;   // (the chance of rain is only on the full screen chart and rain timing) fitMap(); fChance();
   if (!quiet) fDraw();
 }
 $("fSum").onclick = e => { const b = e.target.closest("button"); if (b && F) { fLoop(false); fSetSum(+b.dataset.n); } };
