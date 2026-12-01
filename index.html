@@ -416,6 +416,7 @@ body.nomarknames .leaflet-tooltip.marktip{display:none}
 .sktap ol{margin:4px 0 0;padding-left:20px}.sktap .lo{color:var(--ink-2)}
 .sktbl{width:100%;border-collapse:collapse;font-size:.84rem;margin:6px 0}.sktbl th,.sktbl td{padding:4px 6px;text-align:left;border-bottom:1px solid color-mix(in srgb, var(--ink) 10%, transparent)}
 .sktbl td.n{text-align:right;font-variant-numeric:tabular-nums}.sktbl th.n{text-align:right}
+#skModel{flex-wrap:wrap;border-radius:14px}   /* every model's button shows, on two rows on a phone */
 .skper{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .skwk{display:flex;align-items:center;gap:6px}
 .skwk button{border:1px solid var(--line,#cfd8d3);background:var(--card,#fff);border-radius:10px;padding:6px 12px;font-size:1rem;cursor:pointer}
@@ -461,7 +462,7 @@ details.discfold{text-align:left}
 @media (min-width:1000px){
   body header{padding-bottom:8px}
   /* Catchments: view buttons, area and catchment on one row (labels off), the river-lines box tighter, so the map gets the room */
-  #cControls .cshowfield{flex-basis:auto} #cControls{flex-wrap:nowrap;align-items:center;column-gap:8px}
+  #cControls .cshowfield{flex-basis:auto} #cControls{flex-wrap:wrap;align-items:center;gap:6px 8px}   /* (wraps when the map's rain buttons are showing too) */
   #cControls .field>.eyebrow, #cControls .field>label{display:none}
   #cControls .catchfield{flex:1 1 220px} #cControls .catchfield select{min-height:32px;padding-top:2px;padding-bottom:2px}
   body.ctable #secRiv>summary{font-size:.86rem;padding:2px 0} body.ctable #secRiv{padding:6px 10px}
