@@ -21,7 +21,8 @@ Also writes each week's scores (rain days ending Monday to Sunday) to data/skill
 and lists the weeks in skill_map.json ("weeks"), for the page's week-by-week view; each month's (by the day the rain
 day ends) to data/skill_months/<YYYY-MM>.json, listed as "months".
 
-Output: {"made", "lats", "lons", "models": [...], "sq": {model: {lead: [[right, counted, over] per square]}}}, squares
+Output: {"made", "lats", "lons", "models": [...], "sq": {model: {lead: [[right, counted, over, mm forecast, mm fell] per
+square]}}} (the mm added up over the days counted), squares
 row by row from the north-west, lead A = forecast made 1-2 days before, B = 3-4 days, C = about 5 days, D = about a week,
 E = about two weeks (the site's own maps only: GFS, ECMWF AI and Google AI go that far).
 """
@@ -47,11 +48,13 @@ def add(acc, k, f, o, w=1.0):
     """One day at one square: f forecast, o observed (mm); w its weight (spots spread to squares)."""
     if f is None or o is None or (f < 1 and o < 1):
         return
-    a = acc.setdefault(k, [0.0, 0.0, 0.0])
+    a = acc.setdefault(k, [0.0] * 5)
     cf, co = cat(f), cat(o)
     a[0] += w * (cf == co)
     a[1] += w
     a[2] += w * (cf > co)
+    a[3] += w * f      # mm forecast, added up over the days counted
+    a[4] += w * o      # mm that fell on those days
 
 
 def week_of(d):
@@ -175,10 +178,10 @@ def main():
                 for i, nb in enumerate(near):
                     for j, wt in nb:
                         if j in spot_acc:
-                            for a in (acc.setdefault((m, b, i), [0.0, 0.0, 0.0]),
-                                      accw.setdefault((week_of(d), m, b, i), [0.0, 0.0, 0.0]),
-                                      accw.setdefault((d[:7], m, b, i), [0.0, 0.0, 0.0])):
-                                for k in range(3):
+                            for a in (acc.setdefault((m, b, i), [0.0] * 5),
+                                      accw.setdefault((week_of(d), m, b, i), [0.0] * 5),
+                                      accw.setdefault((d[:7], m, b, i), [0.0] * 5)):
+                                for k in range(5):
                                     a[k] += wt * spot_acc[j][k]
 
     models = [m for m in ["namrex", "aifs", "ecmwf", "gfs", "wn3", "ukmo_seamless", "icon_seamless", "jma_seamless",
@@ -187,7 +190,7 @@ def main():
     for m in models:
         sq[m] = {}
         for b in "ABCDE":
-            sq[m][b] = [[round(x, 1) for x in acc.get((m, b, i), [0, 0, 0])] if i is not None else [0, 0, 0] for i in order]
+            sq[m][b] = [[round(x, 1) for x in acc.get((m, b, i), [0] * 5)] if i is not None else [0] * 5 for i in order]
     # week by week and month by month: one small file each
     os.makedirs(WEEKS, exist_ok=True)
     os.makedirs(MONTHS, exist_ok=True)
@@ -196,7 +199,7 @@ def main():
     months = [p for p in periods if len(p) == 7]
     for per in periods:
         ms = [m for m in models if any(k[0] == per and k[1] == m for k in accw)]
-        psq = {m: {b: [[round(x, 1) for x in accw.get((per, m, b, i), [0, 0, 0])] if i is not None else [0, 0, 0]
+        psq = {m: {b: [[round(x, 1) for x in accw.get((per, m, b, i), [0] * 5)] if i is not None else [0] * 5
                        for i in order] for b in "ABCDE"} for m in ms}
         if len(per) == 10:
             start, end, path = (dt.date.fromisoformat(per) - dt.timedelta(days=6)).isoformat(), per, os.path.join(WEEKS, f"{per}.json")
