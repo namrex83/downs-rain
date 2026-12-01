@@ -18,7 +18,8 @@ of the weights (data/skill/weights_log.json) where there is one, otherwise worke
 had been scored by then (the same sums as namrex.py). So it is how Namrex AI actually did, not how today's mix would have.
 
 Also writes each week's scores (rain days ending Monday to Sunday) to data/skill_weeks/<Sunday>.json, in the same layout,
-and lists the weeks in skill_map.json ("weeks"), for the page's week-by-week view.
+and lists the weeks in skill_map.json ("weeks"), for the page's week-by-week view; each month's (by the day the rain
+day ends) to data/skill_months/<YYYY-MM>.json, listed as "months".
 
 Output: {"made", "lats", "lons", "models": [...], "sq": {model: {lead: [[right, counted, over] per square]}}}, squares
 row by row from the north-west, lead A = forecast made 1-2 days before, B = 3-4 days, C = about 5 days, D = about a week,
@@ -33,6 +34,7 @@ import namrex as nx
 
 OUT = os.path.join(nx.DATA, "skill_map.json")
 WEEKS = os.path.join(nx.DATA, "skill_weeks")
+MONTHS = os.path.join(nx.DATA, "skill_months")
 LEAD_DAYS = {"A": 2, "B": 4, "C": 5, "D": 7, "E": 14}   # about how many days before the rain day ends each lead's forecast was made
 MAP_MODELS = ["gfs", "ecmwf", "aifs", "wn3"]
 
@@ -111,6 +113,7 @@ def main():
     def add2(k, f, o, d):
         add(acc, k, f, o)
         add(accw, (week_of(d),) + k, f, o)
+        add(accw, (d[:7],) + k, f, o)   # (months share the table: "2026-11" can't be mistaken for a week's Sunday)
     arc_done = set()   # (model, lead, day) counted from the archive
 
     # 1. the site's own maps, square by square
@@ -173,7 +176,8 @@ def main():
                     for j, wt in nb:
                         if j in spot_acc:
                             for a in (acc.setdefault((m, b, i), [0.0, 0.0, 0.0]),
-                                      accw.setdefault((week_of(d), m, b, i), [0.0, 0.0, 0.0])):
+                                      accw.setdefault((week_of(d), m, b, i), [0.0, 0.0, 0.0]),
+                                      accw.setdefault((d[:7], m, b, i), [0.0, 0.0, 0.0])):
                                 for k in range(3):
                                     a[k] += wt * spot_acc[j][k]
 
@@ -184,21 +188,29 @@ def main():
         sq[m] = {}
         for b in "ABCDE":
             sq[m][b] = [[round(x, 1) for x in acc.get((m, b, i), [0, 0, 0])] if i is not None else [0, 0, 0] for i in order]
-    # week by week: one small file each
+    # week by week and month by month: one small file each
     os.makedirs(WEEKS, exist_ok=True)
-    weeks = sorted({k[0] for k in accw})
-    for wk in weeks:
-        ms = [m for m in models if any(k[0] == wk and k[1] == m for k in accw)]
-        wsq = {m: {b: [[round(x, 1) for x in accw.get((wk, m, b, i), [0, 0, 0])] if i is not None else [0, 0, 0]
+    os.makedirs(MONTHS, exist_ok=True)
+    periods = sorted({k[0] for k in accw})
+    weeks = [p for p in periods if len(p) == 10]
+    months = [p for p in periods if len(p) == 7]
+    for per in periods:
+        ms = [m for m in models if any(k[0] == per and k[1] == m for k in accw)]
+        psq = {m: {b: [[round(x, 1) for x in accw.get((per, m, b, i), [0, 0, 0])] if i is not None else [0, 0, 0]
                        for i in order] for b in "ABCDE"} for m in ms}
-        start = (dt.date.fromisoformat(wk) - dt.timedelta(days=6)).isoformat()
-        nx.jsave(os.path.join(WEEKS, f"{wk}.json"), {"week": wk, "from": start, "to": min(wk, today), "models": ms, "sq": wsq})
+        if len(per) == 10:
+            start, end, path = (dt.date.fromisoformat(per) - dt.timedelta(days=6)).isoformat(), per, os.path.join(WEEKS, f"{per}.json")
+        else:
+            y, mo = int(per[:4]), int(per[5:])
+            nxt = dt.date(y + mo // 12, mo % 12 + 1, 1)
+            start, end, path = f"{per}-01", (nxt - dt.timedelta(days=1)).isoformat(), os.path.join(MONTHS, f"{per}.json")
+        nx.jsave(path, {"period": per, "from": start, "to": min(end, today), "models": ms, "sq": psq})
     days_arc = sorted({k[2] for k in arc_done})
     days_hist = sorted(d for d, v in (hp.get("days") or {}).items() if v.get("sf"))
     nx.jsave(OUT, {"made": dt.datetime.now(nx.QLD).strftime("%Y-%m-%dT%H:%M+10:00"), "lats": lats, "lons": lons,
                    "models": models, "from": min(days_arc[:1] + days_hist[:1] or [None]) if (days_arc or days_hist) else None,
                    "to": max(days_arc[-1:] + days_hist[-1:]) if (days_arc or days_hist) else None,
-                   "spots": len(spots), "weeks": weeks, "sq": sq})
+                   "spots": len(spots), "weeks": weeks, "months": months, "sq": sq})
     tot = {m: (lambda a: f"{100 * sum(x[0] for x in a) / max(1, sum(x[1] for x in a)):.0f}%")(sq[m]["A"]) for m in models}
     print(f"skill map: {len(lats)}x{len(lons)} squares, {len(days_arc)} map days + {len(days_hist)} spot days; "
           f"right 1-2 days ahead: {tot}")
