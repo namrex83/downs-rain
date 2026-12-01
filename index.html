@@ -1760,9 +1760,16 @@ async function startCatchTab(first){
   if (RMAP === undefined) { try { RMAP = await getJSON("data/river_map.json"); } catch(e){ RMAP = null; } }
   if (tab !== "catch") return;
   drawCatchTab(); catchRain();
-  if (catchLayer) map.fitBounds(catchLayer.getBounds(), {padding: [10, 10]});   // each time the tab opens: the picked catchment (the whole river at first)
-  else if (catchAll) map.fitBounds(L.featureGroup(catchAll.getLayers()).getBounds(), {padding: [10, 10]});
+  catchFit();   // each time the tab opens: the picked catchment (the whole river at first)
   drawWatch();
+}
+// fit the map to the picked catchment, or the whole river; only while the map is showing (the tab can open on its
+// table, map hidden: a fit on a hidden map zooms right in, and that zoom carried over to the other tabs)
+function catchFit(){
+  map.invalidateSize();
+  const sz = map.getSize(); if (sz.x < 50 || sz.y < 50) return;
+  if (catchLayer) map.fitBounds(catchLayer.getBounds(), {padding: [10, 10]});
+  else if (catchAll) map.fitBounds(L.featureGroup(catchAll.getLayers()).getBounds(), {padding: [10, 10]});
 }
 // An outline drawn with its corners rounded (the traced outline steps along the terrain model's squares). Chaikin
 // corner-cutting is local, so neighbouring catchments' shared edges still line up. For drawing only: the rain and
@@ -1826,7 +1833,7 @@ function pickCatch(fit){
   try { localStorage.setItem("catch", $("catchSel").value); } catch(e){}
   drawCatchTab(); drawWatch(); fitMap();
   const c = CATCH && CATCH.find(x => x.id === $("catchSel").value);
-  if (fit && catchLayer) map.fitBounds(catchLayer.getBounds(), {padding: [20, 20], maxZoom: c && c.area_km2 < 20 ? 13 : 10});   // farm dams: zoom right in
+  if (fit && catchLayer && map.getSize().y > 50) map.fitBounds(catchLayer.getBounds(), {padding: [20, 20], maxZoom: c && c.area_km2 < 20 ? 13 : 10});   // farm dams: zoom right in
 }
 // How wet the ground is in the chosen catchment now, from data/catch_wet.json (its average rain each day for the last 30
 // days, made by the jobs). Wetness from a running rain index that fades 10% a day (clay soils hold water for a couple of
@@ -3265,9 +3272,7 @@ $("cShow").onclick = e => { const b = e.target.closest("button"); if (!b) return
   cShowSync(); syncKey(); if (cList !== was && FW) drawRivers(FW);
   if (cMapOn) { map.invalidateSize();
     if (cView === "none") { cView = "two"; catchRain(); }   // the map opens with the last 2 days' rain on it
-    if (catchLayer) map.fitBounds(catchLayer.getBounds(), {padding: [10, 10]});
-    else if (catchAll) map.fitBounds(L.featureGroup(catchAll.getLayers()).getBounds(), {padding: [10, 10]});
-    fitMap(); if (innerWidth < 1000) $("map").scrollIntoView({behavior: "smooth", block: "start"}); } };
+    fitMap(); catchFit(); if (innerWidth < 1000) $("map").scrollIntoView({behavior: "smooth", block: "start"}); } };
 $("cView").onclick = e => { const b = e.target.closest("button"); if (!b) return; cView = b.dataset.v; catchRain(); };
 try { if (localStorage.getItem("rMore") === "1") { $("rMore").hidden = false; $("rMoreBtn").setAttribute("aria-expanded", true); $("rMoreBtn").textContent = "Fewer options ▴"; } } catch(e){}
 
