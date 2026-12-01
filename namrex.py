@@ -338,11 +338,14 @@ def weights_from(days, models, b):
     return finish(stats, models, len(use))
 
 
-def weights():
-    sc = jload(SCORES, {})
-    pts = jload(POINTS, {"days": {}}).get("days", {})
-    out = {"made": dt.datetime.now(QLD).strftime("%Y-%m-%dT%H:%M+10:00"), "window": WINDOW, "map": {}, "chart": {},
-           "recent": []}
+WEIGHTS_LOG = os.path.join(DATA, "skill", "weights_log.json")   # the weights in use each day: {day: {"map": {lead: w}, "chart": ...}}
+
+
+def compute_weights(sc, pts):
+    """The map and chart weights from these scored days (site scores sc, spot scores pts): {"map": {lead: ...},
+    "chart": {lead: ...}}. Used for today's weights, and with only the days scored before some earlier day for the
+    weights the site had then (skillmap.py scores Namrex AI with the weights it had when each forecast was made)."""
+    out = {"map": {}, "chart": {}}
     grid_models = list(GRID_MODELS)
     for b in ("A", "B", "C"):
         # map: the site's own gridded forecasts once there are enough of them, otherwise the spot scores for the same models
@@ -365,6 +368,21 @@ def weights():
         c = weights_from(pts, have, b) if len(have) >= 2 else None
         if c:
             out["chart"][b] = c
+    return out
+
+
+def weights():
+    sc = jload(SCORES, {})
+    pts = jload(POINTS, {"days": {}}).get("days", {})
+    out = {"made": dt.datetime.now(QLD).strftime("%Y-%m-%dT%H:%M+10:00"), "window": WINDOW, **compute_weights(sc, pts),
+           "recent": []}
+    # keep a record of the weights in use each day, so Namrex AI's past forecasts can be scored as they were made
+    try:
+        lg = jload(WEIGHTS_LOG, {})
+        lg[today_qld().isoformat()] = {k: {b: v["w"] for b, v in out[k].items()} for k in ("map", "chart")}
+        jsave(WEIGHTS_LOG, dict(sorted(lg.items())[-400:]))
+    except Exception as e:
+        print(f"weights log: {e}", flush=True)
     # the last few rain days, for the track record on the page (lead A: the day before)
     src = {**pts, **sc}
     for d in sorted(src)[-14:]:
