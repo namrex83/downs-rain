@@ -6491,7 +6491,8 @@ async function fChance(){
 }
 function chanceFill(){
   if (!ENS || tab !== "fc") return;
-  const ch = $("fChart"); if (!ch.querySelector(".chinside")) ch.insertAdjacentHTML("beforeend", chanceStrip());   // (under the chart, on the main screen too)
+  const ch = $("fChart");   // straight under the chart's bars (above its key and notes), so it's in view on a PC too
+  if (!ch.querySelector(".chinside")) { const k = ch.querySelector(".ck"); k ? k.insertAdjacentHTML("beforebegin", chanceStrip()) : ch.insertAdjacentHTML("beforeend", chanceStrip()); }
   const tm = $("fTiming"); if (tm.classList.contains("full") && !tm.querySelector(".chinside")) { const h = chanceDay(fDayNow()); if (h) { const bar = tm.querySelector(".tmday"); bar ? bar.insertAdjacentHTML("beforebegin", h) : tm.insertAdjacentHTML("beforeend", h); } }
 }
 new MutationObserver(() => chanceFill()).observe($("fChart"), {childList: true});
