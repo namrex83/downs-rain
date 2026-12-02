@@ -140,7 +140,7 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 13       # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 14       # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
@@ -1358,6 +1358,34 @@ jobs:
               used = []
               wet_spots = [(g["lat"], g["lon"]) for g in gauges if g.get("lat") is not None and g["mm"] >= 15 and not g.get("ignored")]
               all_pts = [(g["lat"], g["lon"], g["mm"], id(g)) for g in gauges if g.get("lat") is not None and not g.get("ignored")]
+
+              def witnesses(g, r, c):
+                  """For a gauge reading (nearly) dry under radar rain: the gauges within 30 km that had 2 mm+ of radar over
+                  them, each True if it caught a fair part of it (2 mm+ and a quarter of its radar). None of them True
+                  (and some there): the radar is what's wrong there - a phantom echo - not every gauge at once."""
+                  rad = max(1, int(round(1.5 / k)))
+                  out = []
+                  for x in gauges:
+                      if x is g or x.get("lat") is None or x.get("ignored") == "marked as a faulty reading" or x.get("unplaced"):
+                          continue
+                      if math.hypot((g["lat"] - x["lat"]) * 111, (g["lon"] - x["lon"]) * 99) >= 30:
+                          continue
+                      xc, xr = ll_to_px(x["lat"], x["lon"], n)
+                      if not (0 <= xc < n and 0 <= xr < n):
+                          continue
+                      xm = float(radar[max(0, int(xr) - rad):int(xr) + rad + 1, max(0, int(xc) - rad):int(xc) + rad + 1].mean())
+                      if xm >= 2:
+                          out.append(x["mm"] >= 2 and x["mm"] >= 0.25 * xm)
+                  return out
+
+              def phantom(g, r, c):
+                  wit = witnesses(g, r, c)
+                  if wit and not any(wit):
+                      if not g.get("_kept"):
+                          log(f"  keeping {g['name']} at {g['mm']} mm under {g['radar_mm']} mm of radar: the {len(wit)} gauge(s) around read dry too")
+                      g["_kept"] = True
+                      return True
+                  return False
               for g in gauges:
                   c, r = ll_to_px(g["lat"], g["lon"], n)
                   if not (0 <= c < n and 0 <= r < n) or math.hypot(c - n / 2, r - n / 2) * k > RANGE_KM * 0.97:
@@ -1374,9 +1402,13 @@ jobs:
                   around = radar[max(0, int(r) - ring):int(r) + ring + 1, max(0, int(c) - ring):int(c) + ring + 1]
                   if (g["mm"] <= 1.0 and g["radar_mm"] >= DEAD_RADAR_MM
                           and float(np.percentile(around, 10)) >= DEAD_RADAR_MM / 2):
-                      g["ignored"] = "read dry under widespread rain"
-                      log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar {g['radar_mm']} mm all around")
-                      continue
+                      # ...unless the gauges around it (within 30 km, under 2 mm+ of radar) read dry too: then it's the radar
+                      # that's wrong (a phantom echo), not every gauge at once - e.g. Dalby 0 under 10.5 mm and Clydesdale
+                      # 0 under 28.9 mm, with Belgrae Park, Mt Mowbullan and Ranges Bridge also 0, 2 Dec 2026
+                      if not phantom(g, r, c):
+                          g["ignored"] = "read dry under widespread rain"
+                          log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar {g['radar_mm']} mm all around")
+                          continue
                   # a lone big reading: 20 mm+, over four times the radar, while every gauge within 15 km (two or more) read
                   # under a quarter of it - an outlier (a late or shifted report, or a wrong one), e.g. Mt Tamborine 80 mm
                   # among 0-3 mm with the radar at 2 mm, 30 Nov 2026. When the radar misses real heavy rain behind the
@@ -1400,13 +1432,13 @@ jobs:
                       continue
                   # a Bureau flood-warning gauge reading exactly 0 under 8 mm+ of radar rain right over it: most likely one that
                   # isn't reporting (their tables show 0 for no report), not a dry spot - e.g. Darr Creek 0 under 11.6 mm, Nov 2026
-                  if g.get("source") == "BOM flood" and g["mm"] == 0 and g["radar_mm"] >= 8:
+                  if g.get("source") == "BOM flood" and g["mm"] == 0 and g["radar_mm"] >= 8 and not phantom(g, r, c):
                       g["ignored"] = "read 0 under solid radar rain (probably not reporting)"
                       log(f"  ignoring {g['name']}: gauge 0 mm, radar {g['radar_mm']} mm over it")
                       continue
                   # a gauge reading under a tenth of solid radar rain over it (e.g. Brisbane 1 mm under 21 mm)
                   # is far more likely stuck, blocked or late than right: leave it out too
-                  if g["radar_mm"] >= FAR_RADAR_MM and g["mm"] < g["radar_mm"] * FAR_RATIO:
+                  if g["radar_mm"] >= FAR_RADAR_MM and g["mm"] < g["radar_mm"] * FAR_RATIO and not phantom(g, r, c):
                       g["ignored"] = "far below the radar"
                       log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar {g['radar_mm']} mm (under {FAR_RATIO:.0%})")
                       continue
