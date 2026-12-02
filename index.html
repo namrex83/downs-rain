@@ -6453,8 +6453,8 @@ $("fChThr").onclick = e => { const b = e.target.closest("button"); if (!b) retur
     $("fTap").innerHTML = `<span class="empty">The chance-of-rain figures aren't ready yet: they come with the next forecast update (within the hour).</span>`; }); };
 // the chance-of-rain strip under the chart, for the pin (or Dalby): each day's chance of 5 mm+ and 25 mm+ and the likely
 // range, from the ECMWF ensemble
-// The chance of rain (ECMWF ensemble) shows only in full screen: a strip of days under the full screen chart, and
-// the day's chances on the full screen rain timing. The main screen stays as it was.
+// The chance of rain (ECMWF ensemble): a strip of days under the rain chart (main screen and full screen), and the
+// day's chances on the full screen rain timing.
 function chanceAt(at){
   const E = ENS; if (!E) return null;
   return g => { const nr = E.lats.length, nc = E.lons.length, step = E.lats[0] - E.lats[1];
@@ -6491,7 +6491,7 @@ async function fChance(){
 }
 function chanceFill(){
   if (!ENS || tab !== "fc") return;
-  const ch = $("fChart"); if (ch.classList.contains("full") && !ch.querySelector(".chinside")) ch.insertAdjacentHTML("beforeend", chanceStrip());
+  const ch = $("fChart"); if (!ch.querySelector(".chinside")) ch.insertAdjacentHTML("beforeend", chanceStrip());   // (under the chart, on the main screen too)
   const tm = $("fTiming"); if (tm.classList.contains("full") && !tm.querySelector(".chinside")) { const h = chanceDay(fDayNow()); if (h) { const bar = tm.querySelector(".tmday"); bar ? bar.insertAdjacentHTML("beforebegin", h) : tm.insertAdjacentHTML("beforeend", h); } }
 }
 new MutationObserver(() => chanceFill()).observe($("fChart"), {childList: true});
