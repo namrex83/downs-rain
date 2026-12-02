@@ -4252,7 +4252,9 @@ function fcChartPx(){
   if (innerWidth < 1000) return 300;
   const box = $("fChart"), svg = box.querySelector(".cwrap svg"), m = $("map").getBoundingClientRect(), c = box.getBoundingClientRect();
   if (!m.height || !c.height) return 300;
-  const other = box.offsetHeight - (svg ? svg.getBoundingClientRect().height : 0) || 170;
+  // the chance-of-rain strip goes in just after each draw: leave room for it, so the whole table ends level with the map
+  const strip = ENS && !box.querySelector(".chinside") ? 36 + 31 * (1 + ["1", "5", "10", "25"].filter(t => ENS.p[t]).length) : 0;
+  const other = (box.offsetHeight - (svg ? svg.getBoundingClientRect().height : 0) || 170) + strip;
   return Math.max(105, Math.min(560, Math.round(m.bottom - c.top - other - 2)));
 }
 // after drawing, if the box still doesn't end level with the map (its text wrapped differently), draw once more
@@ -6451,7 +6453,7 @@ $("fChThr").onclick = e => { const b = e.target.closest("button"); if (!b) retur
   loadEns().then(() => { fPrevModel = fModel; fModel = "chance"; fLoop(false); startForecast(); }).catch(() => {
     [...$("fChThr").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.t === "0"));
     $("fTap").innerHTML = `<span class="empty">The chance-of-rain figures aren't ready yet: they come with the next forecast update (within the hour).</span>`; }); };
-// the chance-of-rain strip under the chart, for the pin (or Dalby): each day's chance of 5 mm+ and 25 mm+ and the likely
+// the chance-of-rain strip under the chart, for the pin (or Dalby): each day's chance of 1, 5, 10 and 25 mm+ and the likely
 // range, from the ECMWF ensemble
 // The chance of rain (ECMWF ensemble): a strip of days under the rain chart (main screen and full screen), and the
 // day's chances on the full screen rain timing.
@@ -6473,7 +6475,7 @@ function chanceStrip(){
   const ks = E.days.map((_, k) => k).filter(k => k >= first).slice(0, 10);
   if (!ks.length || smp(E.p["5"][ks[0]]) == null) return "";
   const day = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-AU", {timeZone: "UTC", weekday: "short"});
-  const rows = ["1", "5", "25"].filter(t => E.p[t]).map(t => `<tr><td class="l">${t} mm+</td>${ks.map(k => chCell(smp(E.p[t][k]))).join("")}</tr>`).join("");
+  const rows = ["1", "5", "10", "25"].filter(t => E.p[t]).map(t => `<tr><td class="l">${t} mm+</td>${ks.map(k => chCell(smp(E.p[t][k]))).join("")}</tr>`).join("");
   return `<div class="chinside"><div class="chead"><b>Chance of rain</b> <span class="gnote2">(ECMWF ensemble, ${E.members} runs · days to 10am)</span></div><div class="chwrap"><table class="chtbl">
     <tr><th class="l"></th>${ks.map(k => `<th title="${rainDay(E.days[k])}">${day(addDays(E.days[k], -1))}</th>`).join("")}</tr>${rows}</table></div>
     <div class="chnote">A chance, not a promise; the Bureau's forecasts are the official ones.</div></div>`;
@@ -6487,7 +6489,7 @@ function chanceDay(d){   // one rain day's chances, for the full screen rain tim
 async function fChance(){
   $("fChance").hidden = true;   // (not on the main screen)
   try { await loadEns(); } catch(e){ return; }
-  chanceFill();
+  if (innerWidth >= 1000 && !fcFull() && !$("fChart").querySelector(".chinside") && $("fChart").querySelector(".cwrap")) fChartDraw(); else chanceFill();   // PC: redraw so the strip fits
 }
 function chanceFill(){
   if (!ENS || tab !== "fc") return;
