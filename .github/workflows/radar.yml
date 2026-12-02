@@ -140,7 +140,7 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 15       # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 16       # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
@@ -1580,7 +1580,9 @@ jobs:
                       tden[sl] += wi
                   field = field * (1 - hold) + np.where(tden > 0, tnum / np.maximum(tden, 1e-12), 0) * hold
               # a phantom echo (gauges kept at 0 under radar rain, every gauge around them dry too): clear the rain right
-              # around them, fully within 20 km and fading back to the map by 40 km, except near a gauge that caught rain
+              # around them, fully within 20 km and fading back to the map by 40 km, and the whole of the echo they sit
+              # under (the connected patch of 3 mm+ on the radar) unless a gauge inside it caught rain - e.g. the
+              # stationary echo over Dalby, Clydesdale and Jondaryan, 2 Dec 2026 - except near a gauge that caught rain
               kept = [g for g in used if g.get("_kept") and "_px" in g]
               if kept:
                   clear = np.zeros_like(radar)
@@ -1588,13 +1590,37 @@ jobs:
                       c, r = g["_px"]
                       sl, d = near(c, r, 40)
                       clear[sl] = np.maximum(clear[sl], np.clip((40 - d) / 20, 0, 1))
-                  for g in used:
-                      if g["mm"] >= 2 and "_px" in g:
+                  echo = radar >= 3.0
+                  blob = np.zeros_like(echo)
+                  for g in kept:
+                      c, r = g["_px"]
+                      blob[int(r), int(c)] = echo[int(r), int(c)]
+                  for _ in range(400):   # grow through the echo from the gauges
+                      grown = blob.copy()
+                      grown[1:] |= blob[:-1]; grown[:-1] |= blob[1:]; grown[:, 1:] |= blob[:, :-1]; grown[:, :-1] |= blob[:, 1:]
+                      grown &= echo
+                      if (grown == blob).all():
+                          break
+                      blob = grown
+                  wet_in = [x["name"] for x in used if x["mm"] >= 2 and x["mm"] >= 0.25 * max(x["radar_mm"], 0.5)
+                            and blob[int(x["_px"][1]), int(x["_px"][0])]]
+                  if wet_in:   # a gauge under the same echo caught rain: the echo is real, leave it to the usual correction
+                      clear[:] = 0
+                      log(f"  (the echo over {', '.join(g['name'] for g in kept)} is real: {', '.join(wet_in[:3])} caught rain under it)")
+                  elif blob.any():
+                      soft = blob.astype(np.float32)
+                      for _ in range(3):   # (a soft edge)
+                          soft = np.maximum(soft, 0.5 * (np.roll(soft, 1, 0) + np.roll(soft, -1, 1)))
+                      clear = np.maximum(clear, np.clip(soft, 0, 1))
+                      log(f"  the echo over them ({blob.sum() * k * k:.0f} km2) caught no rain on any gauge: cleared")
+                  for g in used:   # (a gauge that caught rain the radar saw too: the echo is real there)
+                      if g["mm"] >= 2 and g["radar_mm"] >= 2 and g["mm"] >= 0.25 * g["radar_mm"] and "_px" in g:
                           c, r = g["_px"]
                           sl, d = near(c, r, 45)
                           clear[sl] *= 1 - np.exp(-(d / 15) ** 2)
-                  field = field * (1 - clear)
-                  log(f"  cleared a phantom echo around {', '.join(g['name'] for g in kept)}")
+                  if clear.any():
+                      field = field * (1 - clear)
+                      log(f"  cleared a phantom echo around {', '.join(g['name'] for g in kept)}")
               for g in used:
                   c, r = g.pop("_px")
                   g["corrected_mm"] = round(float(field[int(r), int(c)]), 1)
