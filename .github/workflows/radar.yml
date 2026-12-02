@@ -140,7 +140,7 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 14       # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 15       # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
@@ -1579,9 +1579,27 @@ jobs:
                       tnum[sl] += wi * g["mm"]
                       tden[sl] += wi
                   field = field * (1 - hold) + np.where(tden > 0, tnum / np.maximum(tden, 1e-12), 0) * hold
+              # a phantom echo (gauges kept at 0 under radar rain, every gauge around them dry too): clear the rain right
+              # around them, fully within 20 km and fading back to the map by 40 km, except near a gauge that caught rain
+              kept = [g for g in used if g.get("_kept") and "_px" in g]
+              if kept:
+                  clear = np.zeros_like(radar)
+                  for g in kept:
+                      c, r = g["_px"]
+                      sl, d = near(c, r, 40)
+                      clear[sl] = np.maximum(clear[sl], np.clip((40 - d) / 20, 0, 1))
+                  for g in used:
+                      if g["mm"] >= 2 and "_px" in g:
+                          c, r = g["_px"]
+                          sl, d = near(c, r, 45)
+                          clear[sl] *= 1 - np.exp(-(d / 15) ** 2)
+                  field = field * (1 - clear)
+                  log(f"  cleared a phantom echo around {', '.join(g['name'] for g in kept)}")
               for g in used:
                   c, r = g.pop("_px")
                   g["corrected_mm"] = round(float(field[int(r), int(c)]), 1)
+              for g in gauges:
+                  g.pop("_kept", None)
               fc, fr = ll_to_px(*FOCUS, n)
               return field.astype(np.float32), float(scale[int(fr), int(fc)]), overall, len(pairs)
           
