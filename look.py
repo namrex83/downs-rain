@@ -57,6 +57,16 @@ def main():
     pts = [(la, lo) for la in LATS for lo in LONS]
     models = {m: nx.jload(os.path.join(nx.DATA, fn), None) for m, fn in nx.GRID_MODELS.items()}
     models = {m: f for m, f in models.items() if f and f.get("days")}
+
+    def fresh(f):   # as the main page: a map not updated for about 1 3/4 days is left out until it's fresh again
+        try:
+            return now - dt.datetime.strptime(f["run"], "%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc) < dt.timedelta(hours=42)
+        except Exception:
+            return True
+    stale = [m for m, f in models.items() if not fresh(f)]
+    if stale and len(models) - len(stale) >= 2:
+        print(f"look: leaving out {stale} (map out of date)", flush=True)
+        models = {m: f for m, f in models.items() if m not in stale}
     skill = nx.jload(nx.OUT, {})
     today = nx.today_qld()
     # rain days end at 10am; the first is the one running now (or starting at 10am today)
