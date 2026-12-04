@@ -33,7 +33,7 @@ def fetch(url, points, tries=3):
     for attempt in range(tries):
         try:
             t0 = time.time()
-            r = requests.get(url, params=params, timeout=(15, 60))
+            r = requests.get(url, params=params, timeout=(10, 20))
             if r.status_code == 429:   # too many requests: wait out the minute
                 print("  busy, waiting a minute", flush=True)
                 time.sleep(65)
@@ -46,8 +46,8 @@ def fetch(url, points, tries=3):
             print(f"  {len(points)} points in {time.time() - t0:.0f} s", flush=True)
             return j if isinstance(j, list) else [j]
         except Exception as e:
-            print(f"  {e}", flush=True)
-            time.sleep(10 * (attempt + 1))
+            print(f"  {str(e)[:120]}", flush=True)
+            time.sleep(3 if tries == 1 else 10 * (attempt + 1))
     return None
 
 
@@ -90,16 +90,19 @@ def main():
     dates = part["dates"]
     t_start, fails = time.time(), 0
     todo = [p for p in pts if p not in vals]
-    for i0 in range(0, len(todo), CHUNK):
-        if time.time() - t_start > BUDGET or fails >= 3:
+    i0 = 0
+    # Open-Meteo answers most requests for this model in under a second but leaves some hanging: those are given up
+    # after a few seconds and asked again (it stops for this run after 12 in a row, e.g. if Open-Meteo is down)
+    while i0 < len(todo):
+        if time.time() - t_start > BUDGET or fails >= 12:
             break
         chunk = todo[i0:i0 + CHUNK]
         locs = fetch(url, chunk, tries=1)
         if not locs:
             fails += 1
-            print(f"  points {i0}+ missing", flush=True)
             continue
         fails = 0
+        i0 += CHUNK
         for p, loc in zip(chunk, locs):
             d = loc.get("daily") or {}
             if not d.get("time"):
