@@ -4572,12 +4572,12 @@ function namInfo(){
     const out = raw.map(([m, x]) => [m, Math.floor(x), x - Math.floor(x)]); let left = 100 - out.reduce((a, r) => a + r[1], 0);
     out.slice().sort((a, b) => b[2] - a[2]).forEach(r => { if (left > 0) { r[1]++; left--; } });
     return out.sort((a, b) => b[1] - a[1]).map(([m, x]) => `${F_NAME[m] || m} ${x}%`).join(", "); };
-  const sk = SKILL && SKILL.map, lab = {A: "1–2 days ahead", B: "2–4 days ahead", C: "4+ days ahead"};
+  const sk = SKILL && SKILL.map, lab = {A: "1–2 days ahead", B: "2–4 days ahead", C: "4+ days ahead (all of the 7, 9 and 15-day views past day 4)"};
   if (!sk || !Object.keys(sk).length) return namLogo(16) + " <b>Namrex AI</b>: the models blended by how well each has done lately over the Downs. There are no scores yet, so for now all the models count the same; the weights start moving as rain days are checked against the radar and gauges.";
   const rows = ["A", "B", "C"].filter(b => sk[b]).map(b => `<tr><td>${lab[b]}</td><td>${pct(Object.fromEntries(NAM_MODELS.map(m => [m, namWeights(NAM_MODELS, b, "map")[m]])))}</td><td class="n">${sk[b].n}</td></tr>`).join("");
   return `${namLogo(16)} <b>Namrex AI</b>: GFS, ECMWF, ECMWF AI and Google AI (WeatherNext 3) blended by how close each has been to the rain that actually fell over the Downs and SEQ (the gauge-corrected radar maps) on the last ${SKILL.window} days' rain days, with more weight on the ones getting it right. Rechecked every day.`
     + `<details class="fold"><summary>Weights now</summary><table class="slim namtbl"><thead><tr><th>Forecast for</th><th>Weights now</th><th class="n">Rain days</th></tr></thead><tbody>${rows}</tbody></table>`
-    + `<span class="gnote2">The gold Namrex AI line on the chart is this same blend, so it ends on the map's figure. The other models on the chart are there to compare.</span></details>`;
+    + `<span class="gnote2">The gold Namrex AI line on the chart is this same blend, so it ends on the map's figure. The other models on the chart are there to compare. Rain days: those scored against the rain maps for that lead; Google AI was added later, so it's scored on the days it has, against how the others did on those same days. The weights shift a little each day as new rain days are scored.</span></details>`;
 }
 async function startForecast(){
   [...$("fModel").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.m === fModel));

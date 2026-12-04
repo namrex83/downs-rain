@@ -2352,6 +2352,20 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash .github/pages.sh put "Rainfall maps $(date -u +%Y-%m-%dT%H:%MZ)"
 
+      # GitHub skips most of the forecast job's scheduled runs too (from 30 Nov to 4 Dec 2026 it ran about once a day
+      # instead of 8 times, so the models and Google AI went stale): if it hasn't started in 3 hours, start it.
+      - name: Start the forecast job if GitHub has skipped it
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list -R "$GITHUB_REPOSITORY" --workflow forecast.yml --limit 1 --json createdAt,status -q '.[0] | "\(.createdAt) \(.status)"')
+          when=${last%% *}; status=${last##* }
+          age=$(( ( $(date +%s) - $(date -d "${when:-1970-01-01T00:00:00Z}" +%s) ) / 60 ))
+          echo "Latest forecast run: $last ($age min ago)"
+          if [ "$status" = "completed" ] && [ "$age" -gt 180 ]; then gh workflow run forecast.yml -R "$GITHUB_REPOSITORY" --ref main && echo "Forecast job started"; fi
+
       # The Bureau's server keeps only the last ~1 3/4 hours of radar pictures (21 of them), and GitHub's 10-minute
       # schedule is often hours late (on 27-28 Nov 2026 it ran about 3 times overnight, so two thirds of a storm night
       # was never collected). So each run starts the next one about 10 minutes after it began; the schedule above

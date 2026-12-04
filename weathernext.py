@@ -19,18 +19,21 @@ OUT = os.path.join("data", "forecast_wn3.json")
 MODEL_ID = "google_weathernext3_ensemble_mean"
 LATS = [round(-21.0 - 0.5 * i, 2) for i in range(25)]      # -21 (Mackay) to -33 (Newcastle)
 LONS = [round(144.0 + 0.5 * j, 2) for j in range(27)]      # 144 (Longreach) to 157 (well out to sea)
-CHUNK = 50
-PAUSE = 10                                                 # seconds between requests
+CHUNK = 10                                                 # points per request (50 took over 2 minutes and timed out)
+PAUSE = 4                                                  # seconds between requests
+BUDGET = 400                                               # seconds of fetching per run; the rest is picked up next run
+PART = os.path.join("data", "wn3_partial.json")            # points fetched so far for the map being built
 URLS = ["https://api.open-meteo.com/v1/forecast", "https://ensemble-api.open-meteo.com/v1/ensemble"]
 EVERY_H = 11
 
 
-def fetch(url, points):
+def fetch(url, points, tries=3):
     params = {"latitude": ",".join(f"{a:.2f}" for a, _ in points), "longitude": ",".join(f"{b:.2f}" for _, b in points),
               "daily": "precipitation_sum", "models": MODEL_ID, "forecast_days": 15, "timezone": "GMT"}
-    for attempt in range(3):
+    for attempt in range(tries):
         try:
-            r = requests.get(url, params=params, timeout=120)
+            t0 = time.time()
+            r = requests.get(url, params=params, timeout=(15, 60))
             if r.status_code == 429:   # too many requests: wait out the minute
                 print("  busy, waiting a minute", flush=True)
                 time.sleep(65)
@@ -40,6 +43,7 @@ def fetch(url, points):
                 return None
             r.raise_for_status()
             j = r.json()
+            print(f"  {len(points)} points in {time.time() - t0:.0f} s", flush=True)
             return j if isinstance(j, list) else [j]
         except Exception as e:
             print(f"  {e}", flush=True)
@@ -49,7 +53,14 @@ def fetch(url, points):
 
 def main():
     now = dt.datetime.now(dt.timezone.utc)
-    if os.path.exists(OUT) and "--force" not in sys.argv:
+    part = None
+    try:
+        part = json.load(open(PART))
+        if now - dt.datetime.strptime(part["started"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=dt.timezone.utc) > dt.timedelta(hours=18):
+            part = None   # too old: start again
+    except Exception:
+        part = None
+    if part is None and os.path.exists(OUT) and "--force" not in sys.argv:
         try:
             made = dt.datetime.strptime(json.load(open(OUT))["made"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=dt.timezone.utc)
             if now - made < dt.timedelta(hours=EVERY_H):
@@ -58,26 +69,37 @@ def main():
         except Exception:
             pass
     pts = [(la, lo) for la in LATS for lo in LONS]
-    url = None
-    for u in URLS:   # whichever Open-Meteo address knows the model
-        t = fetch(u, pts[:1])
-        if t:
-            d = t[0].get("daily") or {}
-            print(f"  {u}: {[k for k in d if k != 'time']}, {d.get('time', [])[:2]}...", flush=True)
-            if any(v is not None for k, v2 in d.items() if k != "time" for v in v2):
-                url = u
-                break
+    url = part and part.get("url")
+    if not url:
+        for u in URLS:   # whichever Open-Meteo address knows the model
+            t = fetch(u, pts[:1])
+            if t:
+                d = t[0].get("daily") or {}
+                print(f"  {u}: {[k for k in d if k != 'time']}, {d.get('time', [])[:2]}...", flush=True)
+                if any(v is not None for k, v2 in d.items() if k != "time" for v in v2):
+                    url = u
+                    break
     if not url:
         print("Open-Meteo doesn't have WeatherNext 3 just now")
         return
     print(f"Using {url}", flush=True)
-    vals, dates = {}, None
-    for i0 in range(0, len(pts), CHUNK):
-        chunk = pts[i0:i0 + CHUNK]
-        locs = fetch(url, chunk)
+    # The map is built a few runs at a time if need be (Open-Meteo can be slow for this model): what's fetched so
+    # far is kept in PART, and the map is written once (nearly) every point has come
+    part = part or {"started": now.strftime("%Y-%m-%dT%H:%MZ"), "url": url, "dates": None, "vals": {}}
+    vals = {tuple(map(float, k.split(","))): v for k, v in part["vals"].items()}
+    dates = part["dates"]
+    t_start, fails = time.time(), 0
+    todo = [p for p in pts if p not in vals]
+    for i0 in range(0, len(todo), CHUNK):
+        if time.time() - t_start > BUDGET or fails >= 3:
+            break
+        chunk = todo[i0:i0 + CHUNK]
+        locs = fetch(url, chunk, tries=1)
         if not locs:
+            fails += 1
             print(f"  points {i0}+ missing", flush=True)
             continue
+        fails = 0
         for p, loc in zip(chunk, locs):
             d = loc.get("daily") or {}
             if not d.get("time"):
@@ -85,9 +107,14 @@ def main():
             dates = dates or d["time"]
             vals[p] = d.get(f"precipitation_sum_{MODEL_ID}") or d.get("precipitation_sum") or []
         time.sleep(PAUSE)
-    if not dates or len(vals) < len(pts) * 0.8:
-        print(f"Only {len(vals)} of {len(pts)} points came; keeping the old map")
+    if not dates or len(vals) < len(pts) * 0.95:
+        os.makedirs("data", exist_ok=True)
+        with open(PART, "w") as f:
+            json.dump({**part, "dates": dates, "vals": {f"{a},{b}": v for (a, b), v in vals.items()}}, f, separators=(",", ":"))
+        print(f"{len(vals)} of {len(pts)} points so far; the rest next run")
         return
+    if os.path.exists(PART):
+        os.remove(PART)
     today = now.date().isoformat()
     days, mm10 = [], []
     for k, d in enumerate(dates):

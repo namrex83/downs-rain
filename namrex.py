@@ -335,7 +335,43 @@ def weights_from(days, models, b):
         e = [v["m"][m][b] for v in use if b in (v["m"].get(m) or {})]
         if e:
             stats[m] = (sum(e) / len(e), len(e))
-    return finish(stats, models, len(use))
+    return {**finish(fair(stats, use, core, b), models, len(use)), "ratio": ratios(use, core, b)}
+
+
+def core_err(v, core, b):
+    e = [v["m"][m][b] for m in core if b in (v["m"].get(m) or {})]
+    return sum(e) / len(e) if e else None
+
+
+def ratios(use, core, b):
+    """For a model scored on fewer days than the others (added later): its error over the core models' error on the
+    SAME days. A model's plain average over 1-2 easy dry days would otherwise look far better than the others'
+    average over weeks that include the big wet days (Google AI got 58% from one dry day in Dec 2026)."""
+    out = {}
+    ms = {m for v in use for m in v["m"] if b in v["m"][m]} - set(core)
+    for m in ms:
+        a = c = 0.0
+        for v in use:
+            x, y = (v["m"].get(m) or {}).get(b), core_err(v, core, b)
+            if x is not None and y:
+                a += x; c += y
+        if c:
+            out[m] = (a / c, sum(1 for v in use if b in (v["m"].get(m) or {})))
+    return out
+
+
+def fair(stats, use, core, b):
+    """Each later-added model's error put on the same footing as the core models': its ratio on shared days times
+    the core models' average error over all the days."""
+    r = ratios(use, core, b)
+    if not r:
+        return stats
+    ce = [core_err(v, core, b) for v in use]
+    ce = [x for x in ce if x is not None]
+    if not ce:
+        return stats
+    avg = sum(ce) / len(ce)
+    return {**stats, **{m: (k * avg, n) for m, (k, n) in r.items() if m in stats}}
 
 
 WEIGHTS_LOG = os.path.join(DATA, "skill", "weights_log.json")   # the weights in use each day: {day: {"map": {lead: w}, "chart": ...}}
@@ -358,16 +394,24 @@ def compute_weights(sc, pts):
                 a, c = (g["mae"].get(m), g["nm"].get(m, 0)), (p["mae"].get(m), p["nm"].get(m, 0))
                 if a[1] + c[1]:
                     stats[m] = (((a[0] or 0) * a[1] + (c[0] or 0) * c[1]) / (a[1] + c[1]), a[1] + c[1])
+            # a model only the site has scored (fewer days): by its ratio to the others on the days it has, times the
+            # others' combined average, rather than its own few days against their many
+            full = [m for m in stats if stats[m][1] >= 0.6 * max(x[1] for x in stats.values())]
+            if full:
+                avg = sum(stats[m][0] * stats[m][1] for m in full) / sum(stats[m][1] for m in full)
+                for m, (k, n) in g.get("ratio", {}).items():
+                    if m in stats and m not in full:
+                        stats[m] = (k * avg, stats[m][1])
             pick, source = finish(stats, grid_models, g["n"] + p["n"]), "both"
         if pick:
-            out["map"][b] = {**pick, "source": source}
+            out["map"][b] = {**{k: v for k, v in pick.items() if k != "ratio"}, "source": source}
         # chart: every model with spot scores for this lead
         have = sorted({m for v in pts.values() for m in v["m"] if b in v["m"][m]})
         counts = {m: sum(1 for v in pts.values() if b in (v["m"].get(m) or {})) for m in have}
         have = [m for m in have if counts[m] >= 0.6 * max(counts.values() or [0])]
         c = weights_from(pts, have, b) if len(have) >= 2 else None
         if c:
-            out["chart"][b] = c
+            out["chart"][b] = {k: v for k, v in c.items() if k != "ratio"}
     return out
 
 
