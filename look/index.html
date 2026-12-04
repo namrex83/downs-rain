@@ -34,7 +34,7 @@ header .brand small{font-weight:500;opacity:.9}
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
 .chip{background:rgba(31,111,184,.1);color:var(--ink);border-radius:14px;padding:6px 11px;font-size:.88rem;font-weight:600}
 .alert{border-radius:16px;padding:12px 14px;margin:0 0 14px;font-weight:600;line-height:1.35;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.15)}
-.alert.red{background:#c62828}.alert.orange{background:#e8710a}
+.alert.red{background:#c62828}.alert.orange{background:#e8710a}.alert.stale{background:#fff3cd;color:#6b4e00;box-shadow:none;border:1px solid #f0d58a;font-size:.92rem}
 .alert small{display:block;font-weight:400;opacity:.92;margin-top:2px}
 h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);margin:0 0 6px 4px}
 .days .d{display:grid;grid-template-columns:3.6em 2.2em 1fr auto;align-items:center;gap:8px;padding:10px 4px;border-top:1px solid var(--line);cursor:pointer}
@@ -194,6 +194,12 @@ function draw(){
   for (const k of [k0, k0 + 1]) { if (k >= LOOK.days.length) continue; const s = stormAt(k, HERE.lat, HERE.lon);
     if (s >= 3) al.push(`<div class="alert red">⚠️ Severe storms possible ${k === k0 ? "today" : wd(LOOK.days[k], true)}<small>Check the Bureau's warnings before heading out.</small></div>`); }
   for (const w of warnings()) al.unshift(`<a class="alert ${/severe|major|emergency|watch and act|evacuat/i.test(w.title) ? "red" : "orange"}" href="${esc(w.link || "https://www.bom.gov.au/qld/warnings/")}" target="_blank" rel="noopener">⚠️ ${esc(w.title)}<small>Bureau of Meteorology warning · tap for details</small></a>`);
+  // the forecast not updated for a while (the update job or a model's data source has a problem): say so
+  const madeT = Date.parse((LOOK.made || "").replace(/Z$/, ":00Z")), ageH = (Date.now() - madeT) / 36e5;
+  const qt = t => new Date(t).toLocaleString("en-AU", {timeZone: "Australia/Brisbane", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit"});
+  if (ageH > 12) al.push(`<div class="alert stale">⏱️ Forecast last updated ${qt(madeT)}<small>It normally updates every few hours, so it may be out of date. Being looked into.</small></div>`);
+  const lo = Object.keys(LOOK.left_out || {}), MN = {gfs: "GFS", ecmwf: "ECMWF", aifs: "ECMWF AI", wn3: "Google AI"};
+  if (lo.length) al.push(`<div class="alert stale">⏱️ ${lo.map(m => MN[m] || m).join(" and ")} not updated since ${lo.map(m => qt(Date.parse(LOOK.left_out[m].replace(/T(\d\d)Z$/, "T$1:00:00Z")))).join(", ")}<small>Left out of this forecast until it updates; the other models are used.</small></div>`);
   const rl = radarLink();
   al.push(`<a class="radarlink" href="${rl.url}" target="_blank" rel="noopener">📡 Live radar · ${rl.name} (Bureau) ›</a>`);
   $("alerts").innerHTML = al.join("");

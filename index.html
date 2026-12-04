@@ -428,6 +428,7 @@ body.nomarknames .leaflet-tooltip.marktip{display:none}
 .chtbl th{font-weight:600;color:var(--ink-2)}.chtbl td.l,.chtbl th.l{text-align:left;width:4.6em;color:var(--ink-2);font-weight:600}
 .chtbl td.c{border-radius:5px;font-variant-numeric:tabular-nums}.chtbl td.r{font-size:.7rem;color:var(--ink-2)}
 .chwrap{overflow-x:auto}.chnote{font-size:.72rem;color:var(--ink-3);margin-top:4px}
+.fstale{flex-basis:100%;width:100%;font-size:.84rem;line-height:1.4;padding:8px 12px;border-radius:12px;background:#fff3cd;color:#6b4e00;border:1px solid #f0d58a}
 .chinside{margin-top:12px}.chday .chip2{display:inline-block;margin:6px 6px 0 0;padding:4px 9px;border-radius:12px;background:color-mix(in srgb, var(--accent) 10%, var(--panel));font-size:.85rem}
 .fsday{position:absolute;left:50%;transform:translateX(-50%);bottom:46px;z-index:1000;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.94);border-radius:22px;box-shadow:0 2px 8px rgba(0,0,0,.3);padding:4px 6px;max-width:calc(100% - 24px)}
 .fsday button{border:0;background:#1f6fb8;color:#fff;font-size:1rem;width:40px;height:36px;border-radius:18px;cursor:pointer}
@@ -851,6 +852,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
       <div class="seg" id="fSum"><button data-n="0" aria-pressed="false">Daily</button><button data-n="3" aria-pressed="false">3 days</button><button data-n="7" aria-pressed="false">7 days</button><button data-n="9" aria-pressed="true">9 days</button><button data-n="15" aria-pressed="false">15 days</button></div></div>
     <div class="field" id="fLoopField"><span class="eyebrow">Loop days</span><div class="transport" id="fTp"><button data-k="first" aria-label="First"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="2.6" height="14" rx="1"/><path d="M13 5.5v13L6.6 12zM20.4 5.5v13L14 12z"/></svg></button><button data-k="prev" aria-label="Back"><svg viewBox="0 0 24 24"><rect x="5.5" y="5" width="2.6" height="14" rx="1"/><path d="M18.5 5.5v13L9.6 12z"/></svg></button><button id="fPlay" class="tpplay" aria-pressed="false" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M7 4.8v14.4L19 12z"/></svg></button><button data-k="next" aria-label="Forward"><svg viewBox="0 0 24 24"><rect x="15.9" y="5" width="2.6" height="14" rx="1"/><path d="M5.5 5.5v13l8.9-6.5z"/></svg></button><button data-k="last" aria-label="Last"><svg viewBox="0 0 24 24"><rect x="17.9" y="5" width="2.6" height="14" rx="1"/><path d="M11 5.5v13l6.4-6.5zM3.6 5.5v13L10 12z"/></svg></button></div></div>
     <div class="field" id="fDayField"><label for="fDay">Forecast day · 10am to 10am</label><select id="fDay"></select></div>
+    <div id="fStale" class="fstale" hidden></div>
   </div>
 
   <div class="controls outOnly" hidden>
@@ -3839,7 +3841,7 @@ function med3(gs, c){
 }
 async function avgForecast(opt = {}){
   const ms = {};
-  for (const m of Object.keys(F_FILE)) { try { ms[m] = F_ALL[m] || (F_ALL[m] = fFresh(await getJSON(F_FILE[m]))); } catch(e){} }
+  for (const m of Object.keys(F_FILE)) { try { ms[m] = F_ALL[m] || (F_ALL[m] = fFresh(await getJSON(F_FILE[m]), m)); } catch(e){} }
   const have = Object.keys(ms).filter(m => ms[m]); if (have.length < 2) throw new Error("not enough models");
   const ref = ms.gfs || ms[have[0]], n = ref.lats.length * ref.lons.length;
   const same = o => o.lats.length === ref.lats.length && o.lons.length === ref.lons.length && o.lats[0] === ref.lats[0] && o.lons[0] === ref.lons[0];
@@ -3978,8 +3980,23 @@ function fReadTap(){
 // charts on Meteologix). All three model files are loaded the first time.
 // a model whose map hasn't been updated for more than about 1 3/4 days (e.g. Open-Meteo down for a while) is left out of
 // Namrex AI, the Median and the chart until it's fresh again, rather than blending in an old forecast
-const fFresh = o => { if (!o || !o.run) return o; const t = Date.parse(o.run.replace(/Z$/, ":00Z").replace(/T(\d\d):00:00Z$/, "T$1:00Z"));
-  return isNaN(t) || Date.now() - t < 42 * 36e5 ? o : null; };
+const F_STALE = {}, F_RUNT = {};   // models left out (their run time), and every model's run time
+const runTime = r => Date.parse(String(r).replace(/T(\d\d)Z$/, "T$1:00:00Z"));
+const fFresh = (o, m) => { if (!o || !o.run) return o; const t = runTime(o.run); if (m) F_RUNT[m] = t;
+  if (isNaN(t) || Date.now() - t < 42 * 36e5) { if (m) delete F_STALE[m]; return o; }
+  if (m) F_STALE[m] = t; fStaleNote(); return null; };
+// a note above the forecast when a model has been left out for being out of date, or every model is old (the update
+// job has stopped): so an old forecast never passes for a new one
+function fStaleNote(){
+  const el = $("fStale"); if (!el) return;
+  const qt = t => new Date(t).toLocaleString("en-AU", {timeZone: "Australia/Brisbane", weekday: "short", day: "numeric", month: "short", hour: "numeric"});
+  const out = [], newest = Math.max(0, ...Object.values(F_RUNT).filter(x => !isNaN(x)));
+  if (newest && Date.now() - newest > 24 * 36e5) out.push(`⏱️ <b>The forecast maps haven't updated since ${qt(newest)}</b> (newest model run, Qld time). They normally update every few hours, so this may be out of date while it's looked into.`);
+  const st = Object.keys(F_STALE);
+  if (st.length) out.push(`⏱️ <b>${st.map(m => F_NAME[m]).join(" and ")} not updated since ${st.map(m => qt(F_STALE[m])).join(", ")}</b>: left out of Namrex AI, the Median and the chart until it is; the other models are used.`);
+  if (st.includes(fModel)) out.push(`This ${F_NAME[fModel]} map is that old run.`);
+  el.innerHTML = out.join("<br>"); el.hidden = !out.length;
+}
 const F_ALL = {}, F_COL = {gfs: "#e07b39", ecmwf: "#2a7de1", aifs: "#8e44ad", wn3: "#e84393"};
 // more models for the chart, read for the exact spot from Open-Meteo (free, CC BY 4.0) in the browser, and added
 // up into the same 10am-to-10am Queensland days (00z to 00z)
@@ -4117,7 +4134,7 @@ async function fChart(){
   try {
     if (!still()) return;
     const H = await omHourly(at.lat, at.lng);
-    for (const m of Object.keys(F_FILE)) if (!(m in F_ALL)) { try { F_ALL[m] = fFresh(await getJSON(F_FILE[m])); } catch(e){ F_ALL[m] = null; } }
+    for (const m of Object.keys(F_FILE)) if (!(m in F_ALL)) { try { F_ALL[m] = fFresh(await getJSON(F_FILE[m]), m); } catch(e){ F_ALL[m] = null; } }
     if (!still()) return;
     if (BOMFC === undefined) { try { BOMFC = await getJSON("data/bom_fc.json"); } catch(e){ BOMFC = null; } }
     if (!still()) return;
@@ -4136,7 +4153,7 @@ function hourlyGaveUp(){   // the hourly chart had nothing reaching the end of t
 // the day-by-day chart from the site's own model maps (and Open-Meteo's daily totals): used when the hourly
 // forecasts can't be had, or none of them reaches the end of the days picked
 async function fChartDaily(at, pinned, still, quick){   // quick: the site's three models only, while Open-Meteo is asked
-  for (const m of Object.keys(F_FILE)) if (!(m in F_ALL)) { try { F_ALL[m] = fFresh(await getJSON(F_FILE[m])); } catch(e){ F_ALL[m] = null; } }
+  for (const m of Object.keys(F_FILE)) if (!(m in F_ALL)) { try { F_ALL[m] = fFresh(await getJSON(F_FILE[m]), m); } catch(e){ F_ALL[m] = null; } }
   if (!still()) return;
   const nowQ = new Date(Date.now() + 36e5 * 10), today = nowQ.toISOString().slice(0, 10);
   const open = d => d > today;   // forecast days still ahead (the one ending at 10am today is mostly over by now)
@@ -4592,7 +4609,7 @@ async function startForecast(){
   [...$("fModel").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.m === fModel));
   const keep = F ? F.days[+$("fDay").value] : null;
   [...$("fChThr").children].forEach(x => x.setAttribute("aria-pressed", fModel === "chance" ? +x.dataset.t === fChThr : x.dataset.t === "0")); if (idx) legend();
-  try { F = fModel === "avg" ? await avgForecast() : fModel === "namrex" ? await namrexForecast() : fModel === "chance" ? await loadEns() : await getJSON(F_FILE[fModel]); }
+  try { F = fModel === "avg" ? await avgForecast() : fModel === "namrex" ? await namrexForecast() : fModel === "chance" ? await loadEns() : (o => (fFresh({...o}, fModel), o))(await getJSON(F_FILE[fModel])); }
   catch(e){ F = null; if (fOverlay) map.removeLayer(fOverlay);
     $("fTap").innerHTML = `<span class="empty">No ${F_NAME[fModel]} forecast yet. It appears after the forecast job next runs on GitHub.</span>`; fitMap(); return; }
   if (!idx) { try { idx = await getJSON("data/index.json"); } catch(e){ return; } }
@@ -4617,6 +4634,7 @@ async function startForecast(){
   else $("fInfo").textContent = `${F.model}, model run of ${run.toLocaleString("en-AU", {timeZone: "Australia/Brisbane", weekday: "short", day: "numeric", month: "short", hour: "numeric"})} Qld time. ${fModel === "gfs" ? "Out to 16 days. Updated four times a day. GFS data from NOAA (US government, public domain)."
     : fModel === "aifs" ? "ECMWF's AI (machine-learning) model, trained on decades of past weather; out to 15 days. Updated twice a day."
     : "Out to 9 or 10 days, so it's left off the 15-day total. Updated twice a day, at about 6:30am and 6:30pm."}`;
+  fStaleNote();
   fDraw();
 }
 

@@ -2366,6 +2366,50 @@ jobs:
           echo "Latest forecast run: $last ($age min ago)"
           if [ "$status" = "completed" ] && [ "$age" -gt 180 ]; then gh workflow run forecast.yml -R "$GITHUB_REPOSITORY" --ref main && echo "Forecast job started"; fi
 
+      # Tell the owner (a GitHub issue, which emails them) when a model's forecast map or Namrex Look has gone out of
+      # date, and close it again once everything is fresh. The pages show their own "not updated since" notes too.
+      - name: Alert if the forecast maps are out of date
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          msg=$(python3 - <<'PYEOF'
+          import datetime as dt, json, os
+          now = dt.datetime.now(dt.timezone.utc)
+          names = {"forecast_gfs.json": "GFS", "forecast.json": "ECMWF", "forecast_aifs.json": "ECMWF AI", "forecast_wn3.json": "Google AI"}
+          out, newest = [], None
+          for f, n in names.items():
+              try:
+                  t = dt.datetime.strptime(json.load(open(os.path.join("data", f)))["run"], "%Y-%m-%dT%HZ").replace(tzinfo=dt.timezone.utc)
+              except Exception:
+                  continue
+              newest = max(newest or t, t)
+              if now - t > dt.timedelta(hours=42):
+                  out.append(f"- {n}: last run {t:%a %d %b %H:%M} UTC ({(now - t).total_seconds() / 3600:.0f} hours ago), left out of Namrex AI and the Median")
+          if newest and now - newest > dt.timedelta(hours=24):
+              out.insert(0, f"- No model map has updated for {(now - newest).total_seconds() / 3600:.0f} hours: the forecast job may have stopped")
+          try:
+              m = dt.datetime.strptime(json.load(open("data/look.json"))["made"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=dt.timezone.utc)
+              if now - m > dt.timedelta(hours=12):
+                  out.append(f"- Namrex Look last updated {(now - m).total_seconds() / 3600:.0f} hours ago")
+          except Exception:
+              pass
+          print("\n".join(out))
+          PYEOF
+          )
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --label forecast-alert --state open --json number -q '.[0].number')
+          if [ -n "$msg" ]; then
+            echo "$msg"
+            if [ -z "$open" ]; then
+              gh label create forecast-alert -R "$GITHUB_REPOSITORY" --color d73a4a --description "A forecast map is out of date" --force >/dev/null
+              gh issue create -R "$GITHUB_REPOSITORY" --title "⏱️ Forecast out of date" --label forecast-alert \
+                --body "$(printf 'Found by the radar job:\n\n%s\n\nThe site shows a \"not updated since\" note meanwhile. This issue closes itself once the maps are fresh again.' "$msg")"
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" -R "$GITHUB_REPOSITORY" --comment "The forecast maps are up to date again."
+          fi
+
       # The Bureau's server keeps only the last ~1 3/4 hours of radar pictures (21 of them), and GitHub's 10-minute
       # schedule is often hours late (on 27-28 Nov 2026 it ran about 3 times overnight, so two thirds of a storm night
       # was never collected). So each run starts the next one about 10 minutes after it began; the schedule above

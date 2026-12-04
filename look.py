@@ -64,8 +64,10 @@ def main():
         except Exception:
             return True
     stale = [m for m, f in models.items() if not fresh(f)]
+    left = {}
     if stale and len(models) - len(stale) >= 2:
         print(f"look: leaving out {stale} (map out of date)", flush=True)
+        left = {m: models[m] for m in stale}
         models = {m: f for m, f in models.items() if m not in stale}
     skill = nx.jload(nx.OUT, {})
     today = nx.today_qld()
@@ -127,7 +129,7 @@ def main():
         storm.append("".join(row))
     bom = nx.jload(os.path.join(nx.DATA, "bom_fc.json"), {})
     towns = [[t["name"], t["lat"], t["lon"]] for t in bom.get("towns", [])]
-    nx.jsave(OUT, {"made": now.strftime("%Y-%m-%dT%H:%MZ"), "lats": LATS, "lons": LONS, "days": starts, "rain": rain,
+    nx.jsave(OUT, {"made": now.strftime("%Y-%m-%dT%H:%MZ"), "left_out": {m: f.get("run") for m, f in left.items()}, "lats": LATS, "lons": LONS, "days": starts, "rain": rain,
                    "chance": chance, "chance_mm": chance_thr if chance else None, "storm": storm, "towns": towns})
     print(f"look: {len(keep)} days from {starts[0]}, {len(pts)} points, models {sorted(models)}, "
           f"chance {'yes' if chance else 'no'}, {len(towns)} towns")
