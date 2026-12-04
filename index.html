@@ -3835,7 +3835,7 @@ function med3(gs, c){
 }
 async function avgForecast(opt = {}){
   const ms = {};
-  for (const m of Object.keys(F_FILE)) { try { ms[m] = F_ALL[m] || (F_ALL[m] = await getJSON(F_FILE[m])); } catch(e){} }
+  for (const m of Object.keys(F_FILE)) { try { ms[m] = F_ALL[m] || (F_ALL[m] = fFresh(await getJSON(F_FILE[m]))); } catch(e){} }
   const have = Object.keys(ms).filter(m => ms[m]); if (have.length < 2) throw new Error("not enough models");
   const ref = ms.gfs || ms[have[0]], n = ref.lats.length * ref.lons.length;
   const same = o => o.lats.length === ref.lats.length && o.lons.length === ref.lons.length && o.lats[0] === ref.lats[0] && o.lons[0] === ref.lons[0];
@@ -3972,6 +3972,10 @@ function fReadTap(){
 }
 // Rain chart at the pin: each model's running total, day by day, for as far as it goes (like the multi-model
 // charts on Meteologix). All three model files are loaded the first time.
+// a model whose map hasn't been updated for more than about 1 3/4 days (e.g. Open-Meteo down for a while) is left out of
+// Namrex AI, the Median and the chart until it's fresh again, rather than blending in an old forecast
+const fFresh = o => { if (!o || !o.run) return o; const t = Date.parse(o.run.replace(/Z$/, ":00Z").replace(/T(\d\d):00:00Z$/, "T$1:00Z"));
+  return isNaN(t) || Date.now() - t < 42 * 36e5 ? o : null; };
 const F_ALL = {}, F_COL = {gfs: "#e07b39", ecmwf: "#2a7de1", aifs: "#8e44ad", wn3: "#e84393"};
 // more models for the chart, read for the exact spot from Open-Meteo (free, CC BY 4.0) in the browser, and added
 // up into the same 10am-to-10am Queensland days (00z to 00z)
@@ -4109,7 +4113,7 @@ async function fChart(){
   try {
     if (!still()) return;
     const H = await omHourly(at.lat, at.lng);
-    for (const m of Object.keys(F_FILE)) if (!(m in F_ALL)) { try { F_ALL[m] = await getJSON(F_FILE[m]); } catch(e){ F_ALL[m] = null; } }
+    for (const m of Object.keys(F_FILE)) if (!(m in F_ALL)) { try { F_ALL[m] = fFresh(await getJSON(F_FILE[m])); } catch(e){ F_ALL[m] = null; } }
     if (!still()) return;
     if (BOMFC === undefined) { try { BOMFC = await getJSON("data/bom_fc.json"); } catch(e){ BOMFC = null; } }
     if (!still()) return;
@@ -4128,7 +4132,7 @@ function hourlyGaveUp(){   // the hourly chart had nothing reaching the end of t
 // the day-by-day chart from the site's own model maps (and Open-Meteo's daily totals): used when the hourly
 // forecasts can't be had, or none of them reaches the end of the days picked
 async function fChartDaily(at, pinned, still, quick){   // quick: the site's three models only, while Open-Meteo is asked
-  for (const m of Object.keys(F_FILE)) if (!(m in F_ALL)) { try { F_ALL[m] = await getJSON(F_FILE[m]); } catch(e){ F_ALL[m] = null; } }
+  for (const m of Object.keys(F_FILE)) if (!(m in F_ALL)) { try { F_ALL[m] = fFresh(await getJSON(F_FILE[m])); } catch(e){ F_ALL[m] = null; } }
   if (!still()) return;
   const nowQ = new Date(Date.now() + 36e5 * 10), today = nowQ.toISOString().slice(0, 10);
   const open = d => d > today;   // forecast days still ahead (the one ending at 10am today is mostly over by now)
