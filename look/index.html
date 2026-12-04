@@ -83,7 +83,9 @@ a.alert{display:block;text-decoration:none}
   <h2>Next 7 days</h2>
   <div class="card days" id="days"></div>
   <a class="full" href="../index.html">More detail on the full site ›</a>
-  <p class="foot">Rain from <b>Namrex AI</b>: the weather models blended by how well each has done here lately. Days run 10am to 10am, as rain gauges are read. A forecast, not a promise: for warnings always check the <a href="https://www.bom.gov.au/qld/warnings/" target="_blank" rel="noopener">Bureau of Meteorology</a>.</p>
+  <p class="foot">Rain from <b>Namrex AI</b>: the weather models blended by how well each has done here lately. Days run 10am to 10am, as rain gauges are read.</p>
+  <p class="foot"><b>💧 What the % means:</b> the chance of getting <b>at least 1 mm</b> that day, not the chance of getting the amount shown. It comes from ECMWF running its forecast 51 times with small changes: 73% means 73 of every 100 runs gave 1 mm or more there. The mm figure is Namrex AI's best guess of how much falls; with a low chance, it's how much <i>if</i> it rains. (Where ECMWF's runs don't reach, the % is Open-Meteo's chance of any rain.)</p>
+  <p class="foot">A forecast, not a promise: for warnings always check the <a href="https://www.bom.gov.au/qld/warnings/" target="_blank" rel="noopener">Bureau of Meteorology</a>.</p>
   <p class="foot src"><b>Data:</b> weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (temperature, wind, humidity, hourly forecast and Google DeepMind's WeatherNext 3; <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) ·
     contains <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data" target="_blank" rel="noopener">ECMWF open data</a> (ECMWF, ECMWF AI and the chance of rain; CC BY 4.0) ·
     GFS from <a href="https://www.nco.ncep.noaa.gov/pmb/products/gfs/" target="_blank" rel="noopener">NOAA</a> (public domain) · storm outlooks worked out from the ECMWF and GFS models.<br>
@@ -122,7 +124,7 @@ function dayAt(k){
   const ch = LOOK.chance && LOOK.chance[k] ? at(LOOK.chance[k], lat, lon) : null;
   const om = OM && OM.daily ? OM.daily.time.indexOf(d) : -1, g = (key) => om >= 0 && OM.daily[key] ? OM.daily[key][om] : null;
   let chance = ch != null ? Math.round(ch) : g("precipitation_probability_max");
-  return {d, mm, chance, storm: stormAt(k, lat, lon), hi: g("temperature_2m_max"), lo: g("temperature_2m_min"), cloud: g("cloud_cover_mean"), gust: g("wind_gusts_10m_max"),
+  return {d, mm, chance, chEns: ch != null, storm: stormAt(k, lat, lon), hi: g("temperature_2m_max"), lo: g("temperature_2m_min"), cloud: g("cloud_cover_mean"), gust: g("wind_gusts_10m_max"),
     wind: g("wind_speed_10m_max"), dir: g("wind_direction_10m_dominant"), dew: g("dew_point_2m_mean"), feels: g("apparent_temperature_max")};
 }
 // the picture, the sky colours and a few words for a day
@@ -146,7 +148,7 @@ function sentence(x, L){
   else if (x.dew != null && x.dew >= 18) parts.push("A bit humid.");
   if (x.chance != null) {
     const r = mmRange(x.mm);
-    parts.push(x.chance < 10 ? "Little chance of rain." : `${x.chance}% chance of rain${r ? `, ${x.chance >= 40 ? "about " : "if it comes, about "}${r}` : ""}.`);
+    parts.push(x.chance < 10 ? "Little chance of rain." : `${x.chance}% chance of ${x.chEns ? "1 mm or more" : "rain"}${r ? `, ${x.chance >= 40 ? "about " : "if it comes, about "}${r}` : ""}.`);
   } else if (x.mm >= 0.5) parts.push(`About ${mmRange(x.mm)} of rain.`);
   if (x.storm >= 3) parts.push("Severe storms possible: keep an eye on Bureau warnings.");
   else if (x.storm === 2) parts.push("Storms likely in the afternoon or evening.");
@@ -178,7 +180,7 @@ function draw(){
     ${!evening && OM && OM.current && OM.current.apparent_temperature != null && Math.abs(OM.current.apparent_temperature - OM.current.temperature_2m) >= 2 ? `<div class="hl">Feels like ${Math.round(OM.current.apparent_temperature)}°</div>` : ""}
     <div class="hl">${x.hi != null ? `High ${Math.round(x.hi)}° · Low ${Math.round(x.lo)}°` : L.word}</div>
     <div class="say">${sentence(x, L)}</div>
-    <div class="chips">${x.chance != null ? `<span class="chip">💧 ${x.chance}% chance</span>` : ""}${x.mm != null ? `<span class="chip">🌧 ${x.mm < 0.5 ? ((x.chance || 0) >= 30 ? "under 1 mm" : "dry") : mmRange(x.mm)}</span>` : ""}${x.storm >= 1 ? `<span class="chip">⚡ ${x.storm >= 3 ? "severe storms" : x.storm === 2 ? "storms likely" : "storms possible"}</span>` : ""}${windChip(x)}${!evening && ST && ST.rh != null ? `<span class="chip">💦 Humidity ${Math.round(ST.rh)}%</span>` : !evening && OM && OM.current && OM.current.relative_humidity_2m != null ? `<span class="chip">💦 Humidity ${Math.round(OM.current.relative_humidity_2m)}%</span>` : ""}${sun}</div>
+    <div class="chips">${x.chance != null ? `<span class="chip">💧 ${x.chance}% chance${x.chEns ? " of 1 mm+" : ""}</span>` : ""}${x.mm != null ? `<span class="chip">🌧 ${x.mm < 0.5 ? ((x.chance || 0) >= 30 ? "under 1 mm" : "dry") : mmRange(x.mm)}</span>` : ""}${x.storm >= 1 ? `<span class="chip">⚡ ${x.storm >= 3 ? "severe storms" : x.storm === 2 ? "storms likely" : "storms possible"}</span>` : ""}${windChip(x)}${!evening && ST && ST.rh != null ? `<span class="chip">💦 Humidity ${Math.round(ST.rh)}%</span>` : !evening && OM && OM.current && OM.current.relative_humidity_2m != null ? `<span class="chip">💦 Humidity ${Math.round(OM.current.relative_humidity_2m)}%</span>` : ""}${sun}</div>
     ${(() => { const q = qldNow(); q.setUTCMinutes(0, 0, 0); q.setUTCHours(q.getUTCHours() + 3 - q.getUTCHours() % 3);   // the next 3-hourly times, 18 hours
       const ts = [0, 3, 6, 9, 12, 15].map(h => new Date(q.getTime() + h * 3600e3).toISOString().slice(0, 16));
       const st = hourStrip(ts); return st ? `<div class="hhead">Next 18 hours</div>${st}` : ""; })()}`;
