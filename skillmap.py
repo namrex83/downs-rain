@@ -87,7 +87,7 @@ class WeightsThen:
     def get(self, kind, b, rain_day):
         made = (dt.date.fromisoformat(rain_day) - dt.timedelta(days=LEAD_DAYS[b])).isoformat()
         w = self.on(made).get(kind, {})
-        return w.get(b if b in "ABC" else "C") or w.get("C") or w.get("B") or w.get("A") or {}
+        return nx.pick_lead(w, b) or {}
 
 
 def blend(vals, wts):

@@ -26,7 +26,7 @@ NDAYS = 10
 def weights(models, lead, skill):
     """Namrex AI weights for these models at a lead, as the page's namWeights() works them out."""
     m_ = (skill or {}).get("map") or {}
-    src = m_.get(lead) or m_.get("C") or m_.get("B") or m_.get("A")
+    src = nx.pick_lead(m_, lead)
     w = {}
     for m in models:
         if src and src.get("w", {}).get(m) is not None:
@@ -68,7 +68,7 @@ def main():
         if len(have) < 2:
             continue
         hours = (dt.datetime.fromisoformat(d + "T00:00:00+00:00") - now).total_seconds() / 3600
-        w = weights(have, "A" if hours <= 48 else "B" if hours <= 96 else "C", skill)
+        w = weights(have, nx.lead_band(hours), skill)
         row = []
         for la, lo in pts:
             s = t = 0.0

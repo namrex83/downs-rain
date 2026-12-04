@@ -3765,14 +3765,18 @@ const namLogo = (px, cls = "namlogo") => { const k = ++namLogoN;
   + `<path d="M24.2 4.2l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z" fill="#fff"/></svg>`; };
 document.getElementById("namBtn").innerHTML = namLogo(13) + "Namrex AI";
 // Namrex: the models blended by how well each has done lately over the Downs (data/skill.json, from namrex.py), with
-// separate weights for 1-2, 2-4 and 4+ days ahead. Until there are scores, all models count the same.
+// separate weights for 1-2, 2-4, 4-6, 7-10 and 11-15 days ahead. Until there are scores, all models count the same.
 let SKILL;
 const NAM_COL = "#c9900c";
 async function loadSkill(){ if (SKILL === undefined) { try { SKILL = await getJSON("data/skill.json"); } catch(e){ SKILL = null; } } return SKILL; }
-const leadOf = endUnix => { const h = (endUnix - Date.now() / 1000) / 3600; return h <= 48 ? "A" : h <= 96 ? "B" : "C"; };
+// which weights a day uses (as lead_band() in namrex.py): 1-2 days ahead, 2-4, 4-6 1/2, 6 1/2-11 (the 7 and 9-day views),
+// 11+ (the 15-day view); a lead without weights yet borrows the nearest one's
+const leadOf = endUnix => { const h = (endUnix - Date.now() / 1000) / 3600; return h <= 48 ? "A" : h <= 96 ? "B" : h <= 156 ? "C" : h <= 264 ? "D" : "E"; };
+const LEAD_FALL = {A: "ABC", B: "BCA", C: "CBDA", D: "DCEB", E: "EDC"};
+const leadPick = (o, lead) => { for (const x of LEAD_FALL[lead] || lead) if (o && o[x]) return o[x]; return null; };
 // weights for these models at a lead: from the map scores or the spot (chart) scores, over the models present
 function namWeights(models, lead, kind){
-  const src = SKILL && SKILL[kind] && (SKILL[kind][lead] || SKILL[kind].C || SKILL[kind].B || SKILL[kind].A);
+  const src = SKILL && leadPick(SKILL[kind], lead);
   const w = {}; let t = 0;
   for (const m of models){ const x = src && src.w[m] != null ? src.w[m] : (src ? Math.min(...Object.values(src.w)) : 1); w[m] = x; t += x; }
   for (const m of models) w[m] = t ? w[m] / t : 1 / models.length;
@@ -4576,9 +4580,10 @@ function namInfo(){
     const out = raw.map(([m, x]) => [m, Math.floor(x), x - Math.floor(x)]); let left = 100 - out.reduce((a, r) => a + r[1], 0);
     out.slice().sort((a, b) => b[2] - a[2]).forEach(r => { if (left > 0) { r[1]++; left--; } });
     return out.sort((a, b) => b[1] - a[1]).map(([m, x]) => `${F_NAME[m] || m} ${x}%`).join(", "); };
-  const sk = SKILL && SKILL.map, lab = {A: "1–2 days ahead", B: "2–4 days ahead", C: "4+ days ahead (all of the 7, 9 and 15-day views past day 4)"};
+  const sk = SKILL && SKILL.map, lab = {A: "1–2 days ahead", B: "2–4 days ahead", C: "4–6 days ahead", D: "7–10 days ahead (the 7 and 9-day views)", E: "11–15 days ahead (the 15-day view)"};
   if (!sk || !Object.keys(sk).length) return namLogo(16) + " <b>Namrex AI</b>: the models blended by how well each has done lately over the Downs. There are no scores yet, so for now all the models count the same; the weights start moving as rain days are checked against the radar and gauges.";
-  const rows = ["A", "B", "C"].filter(b => sk[b]).map(b => `<tr><td>${lab[b]}</td><td>${pct(Object.fromEntries(NAM_MODELS.map(m => [m, namWeights(NAM_MODELS, b, "map")[m]])))}</td><td class="n">${sk[b].n}</td></tr>`).join("");
+  const rows = ["A", "B", "C", "D", "E"].map(b => { const own = sk[b], src = leadPick(sk, b); if (!src) return "";
+    return `<tr><td>${lab[b]}</td><td>${pct(Object.fromEntries(NAM_MODELS.map(m => [m, namWeights(NAM_MODELS, b, "map")[m]])))}${own ? "" : `<br><span class="gnote2">(not scored yet: uses ${lab[Object.keys(lab).find(k => sk[k] === src)].replace(/ \(.*/, "")}'s for now)</span>`}</td><td class="n">${own ? own.n : "–"}</td></tr>`; }).join("");
   return `${namLogo(16)} <b>Namrex AI</b>: GFS, ECMWF, ECMWF AI and Google AI (WeatherNext 3) blended by how close each has been to the rain that actually fell over the Downs and SEQ (the gauge-corrected radar maps) on the last ${SKILL.window} days' rain days, with more weight on the ones getting it right. Rechecked every day.`
     + `<details class="fold"><summary>Weights now</summary><table class="slim namtbl"><thead><tr><th>Forecast for</th><th>Weights now</th><th class="n">Rain days</th></tr></thead><tbody>${rows}</tbody></table>`
     + `<span class="gnote2">The gold Namrex AI line on the chart is this same blend, so it ends on the map's figure. The other models on the chart are there to compare. Rain days: those scored against the rain maps for that lead; Google AI was added later, so it's scored on the days it has, against how the others did on those same days. The weights shift a little each day as new rain days are scored.</span></details>`;

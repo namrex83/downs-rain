@@ -68,11 +68,30 @@ def today_qld():
 
 
 def bucket(hours):
-    return "A" if hours <= 48 else "B" if hours <= 96 else "C"
+    """Scoring buckets: A 1-2 days ahead, B 2-4, C 4-6 1/2 (to 10 Dec 2026, C took everything past 4 days)."""
+    return "A" if hours <= 48 else "B" if hours <= 96 else "C" if hours <= 156 else None
+
+
+def lead_band(hours):
+    """Which weights a forecast day uses: A 1-2 days ahead, B 2-4, C 4-6 1/2, D 6 1/2-11 (the 7 and 9-day views,
+    from the forecasts scored about a week ahead), E 11+ (the 15-day view, from those scored about two weeks ahead).
+    Kept the same as leadOf() on the page."""
+    return "A" if hours <= 48 else "B" if hours <= 96 else "C" if hours <= 156 else "D" if hours <= 264 else "E"
+
+
+LEADS = ("A", "B", "C", "D", "E")
+FALLBACK = {"A": "ABC", "B": "BCA", "C": "CBDA", "D": "DCEB", "E": "EDC"}   # a lead without weights yet borrows the nearest
+
+
+def pick_lead(weights_by_lead, b):
+    for x in FALLBACK.get(b, b):
+        if weights_by_lead.get(x):
+            return weights_by_lead[x]
+    return None
 
 
 def long_bucket(hours):
-    """Also kept for the scorecard map (skillmap.py), not the weights: D = about a week ahead, E = about two weeks."""
+    """D = about a week ahead, E = about two weeks: for the 7, 9 and 15-day weights and the scorecard map (skillmap.py)."""
     return "D" if 156 <= hours < 180 else "E" if 312 <= hours < 360 else None
 
 
@@ -383,7 +402,7 @@ def compute_weights(sc, pts):
     weights the site had then (skillmap.py scores Namrex AI with the weights it had when each forecast was made)."""
     out = {"map": {}, "chart": {}}
     grid_models = list(GRID_MODELS)
-    for b in ("A", "B", "C"):
+    for b in LEADS:
         # map: the site's own gridded forecasts once there are enough of them, otherwise the spot scores for the same models
         g = weights_from(sc, grid_models, b)
         p = weights_from(pts, grid_models, b)
