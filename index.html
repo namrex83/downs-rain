@@ -438,9 +438,10 @@ body.nomarknames .leaflet-tooltip.marktip{display:none}
 .fsmodel{position:absolute;left:50%;transform:translateX(-50%);top:10px;z-index:1000;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;background:rgba(255,255,255,.94);border-radius:18px;box-shadow:0 2px 8px rgba(0,0,0,.3);padding:3px;width:max-content;max-width:calc(100% - 120px)}
 .fsmodel button{border:0;background:transparent;color:#1c2621;font:600 .78rem var(--body);padding:7px 8px;border-radius:14px;cursor:pointer;white-space:nowrap}
 .fsmodel button[aria-pressed="true"]{background:#1f6fb8;color:#fff}
-.fsthr{flex-basis:100%;display:flex;justify-content:center;gap:2px;border-top:1px solid #dde3e8;padding-top:3px;margin-top:1px}.fsthr[hidden]{display:none}
+.fsthr{flex-basis:100%;display:flex;justify-content:center;gap:2px;border-top:1px solid #dde3e8;padding-top:3px;margin-top:1px}.fsmodel button[hidden]{display:none}
 .fsthr button{font-size:.74rem;padding:5px 8px}
-@media (max-width:600px){.fsmodel{display:grid;grid-template-columns:repeat(4,auto)}.fsthr{grid-column:1 / -1}}
+.fsday .fsplay{font-size:.72rem;letter-spacing:-2px}.fsday .fsplay.on{background:#c9900c;letter-spacing:0}
+@media (max-width:600px){.fsmodel{display:grid;grid-template-columns:repeat(3,auto)}.fsthr{grid-column:1 / -1}}
 .fsday button{border:0;background:#1f6fb8;color:#fff;font-size:1rem;width:40px;height:36px;border-radius:18px;cursor:pointer}
 .fsday button:disabled{background:#b8c4cf}.fsday span{font:600 .85rem var(--body);color:#1c2621;padding:0 4px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #fTiming.full .tmday{position:sticky;bottom:10px;left:auto;transform:none;margin:10px auto 0;width:max-content}
@@ -3447,29 +3448,29 @@ addEventListener("keydown", e => { if (e.key === "Escape" && $("map").classList.
 let fsPanel = null, fsHome = null, fsOpen = true;
 // In full screen on the forecast's Daily view: back / the day / forward, on the map, to step through the days
 const fsDay = document.createElement("div"); fsDay.className = "fsday"; fsDay.hidden = true;
-fsDay.innerHTML = '<button type="button" data-k="prev" aria-label="Day before">◀</button><span></span><button type="button" data-k="next" aria-label="Next day">▶</button>';
+fsDay.innerHTML = '<button type="button" data-k="play" class="fsplay" aria-label="Play the days">▶▶</button><button type="button" data-k="prev" aria-label="Day before">◀</button><span></span><button type="button" data-k="next" aria-label="Next day">▶</button>';
 map.getContainer().appendChild(fsDay); L.DomEvent.disableClickPropagation(fsDay); L.DomEvent.disableScrollPropagation(fsDay);
-fsDay.onclick = e => { const b = e.target.closest("button"); if (b) { const t = $("fTp").querySelector(`[data-k="${b.dataset.k}"]`); if (t) t.click(); } };
-// In full screen on the forecast: the model buttons across the top of the map, to switch models without leaving it
-const F_NAME_FS = {gfs: "GFS", ecmwf: "ECMWF", aifs: "ECMWF AI", wn3: "Google AI", avg: "Median", namrex: "Namrex AI", chance: "Chance of rain (ECMWF ensemble)"};
+fsDay.onclick = e => { const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.k === "play") { fLoop(!fTimer); fsDaySync(); return; }   // play: each day in turn, as "Loop days" on the page
+  const t = $("fTp").querySelector(`[data-k="${b.dataset.k}"]`); if (t) t.click(); };
+// In full screen on the forecast: the model buttons across the top of the map, and under them Daily / 3 / 7 / 9 / 15
+// days, to switch without leaving it (they press the page's own buttons)
+const F_NAME_FS = {gfs: "GFS", ecmwf: "ECMWF", aifs: "ECMWF AI", wn3: "Google AI", avg: "Median", namrex: "Namrex AI"};
 const fsModel = document.createElement("div"); fsModel.className = "fsmodel"; fsModel.hidden = true;
-fsModel.innerHTML = [["gfs", "GFS"], ["ecmwf", "ECMWF"], ["aifs", "EC AI"], ["wn3", "Google"], ["avg", "Median"], ["namrex", "Namrex"], ["chance", "Chance"]]
+fsModel.innerHTML = [["gfs", "GFS"], ["ecmwf", "ECMWF"], ["aifs", "EC AI"], ["wn3", "Google"], ["avg", "Median"], ["namrex", "Namrex"]]
   .map(([m, t]) => `<button type="button" data-m="${m}" title="${F_NAME_FS[m]}">${t}</button>`).join("")
-  + `<div class="fsthr">${[5, 10, 25, 50].map(t => `<button type="button" data-t="${t}">${t} mm+</button>`).join("")}</div>`;
+  + `<div class="fsthr">${[[0, "Daily"], [3, "3 days"], [7, "7 days"], [9, "9 days"], [15, "15 days"]].map(([n, t]) => `<button type="button" data-n="${n}">${t}</button>`).join("")}</div>`;
 map.getContainer().appendChild(fsModel); L.DomEvent.disableClickPropagation(fsModel); L.DomEvent.disableScrollPropagation(fsModel);
-// Chance: the chance-of-rain map at the amount last picked (10 mm+ to start); the amounts show while it's on
 fsModel.onclick = e => { const b = e.target.closest("button"); if (!b) return;
-  if ((b.dataset.m === "chance" || b.dataset.t) && fSumN) $("fSum").querySelector('[data-n="0"]').click();   // the chance is per day: Daily view
-  const t = b.dataset.t ? $("fChThr").querySelector(`[data-t="${b.dataset.t}"]`)
-    : b.dataset.m === "chance" ? $("fChThr").querySelector(`[data-t="${fChThr || 10}"]`) : $("fModel").querySelector(`[data-m="${b.dataset.m}"]`);
+  const t = b.dataset.n != null ? $("fSum").querySelector(`[data-n="${b.dataset.n}"]`) : $("fModel").querySelector(`[data-m="${b.dataset.m}"]`);
   if (t) t.click(); setTimeout(fsDaySync, 0); setTimeout(fsDaySync, 1500); };
 function fsDaySync(){
   const fon = $("map").classList.contains("full") && tab === "fc";
   fsModel.hidden = !fon;
   if (fon) {
     fsModel.querySelectorAll("[data-m]").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === fModel));
-    const th = fsModel.querySelector(".fsthr"); th.hidden = fModel !== "chance";
-    th.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.t === fChThr));
+    fsModel.querySelectorAll("[data-m]").forEach(b => b.hidden = $("fModel").querySelector(`[data-m="${b.dataset.m}"]`).hidden);   // (ECMWF: not on 15 days)
+    fsModel.querySelectorAll("[data-n]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.n === fSumN));
     // on a PC the site's tab bar shows over the top of the full screen map: sit just below it
     const hd = document.querySelector("header"), hb = hd ? hd.getBoundingClientRect() : null, el = document.elementFromPoint(innerWidth / 2, 30);
     fsModel.style.top = hb && el && hd.contains(el) ? Math.round(hb.bottom + 8) + "px" : "";
@@ -3481,6 +3482,8 @@ function fsDaySync(){
   fsDay.hidden = !on; if (!on) return;
   const sel = $("fDay"), o = sel.options[sel.selectedIndex];
   fsDay.querySelector("span").textContent = (o ? o.text : "") + (fModel === "chance" ? ` · chance of ${fChThr} mm+` : "");
+  const pl = fsDay.querySelector(".fsplay"), playing = typeof fTimer !== "undefined" && !!fTimer;
+  pl.textContent = playing ? "❚❚" : "▶▶"; pl.setAttribute("aria-label", playing ? "Pause" : "Play the days"); pl.classList.toggle("on", playing);
   fsDay.querySelector('[data-k="prev"]').disabled = sel.selectedIndex <= 0;
   fsDay.querySelector('[data-k="next"]').disabled = sel.selectedIndex >= sel.options.length - 1;
 }
@@ -5732,7 +5735,7 @@ let fTimer = null, fHold = 0;
 function fLoop(on){
   clearInterval(fTimer); fTimer = null;
   $("fPlay").setAttribute("aria-pressed", on); $("fPlay").innerHTML = on ? TP_PAUSE : TP_PLAY; $("fPlay").setAttribute("aria-label", on ? "Pause" : "Play");
-  if (!on || !F) return;
+  if (!on || !F) { try { fsDaySync(); } catch(e){} return; }
   if (fSumN) fSetSum(0, true);
   $("fDay").value = String(fStart); fDraw();
   fTimer = setInterval(() => {
