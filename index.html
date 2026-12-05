@@ -428,6 +428,10 @@ body.nomarknames .leaflet-tooltip.marktip{display:none}
 .chtbl th{font-weight:600;color:var(--ink-2)}.chtbl td.l,.chtbl th.l{text-align:left;width:4.6em;color:var(--ink-2);font-weight:600}
 .chtbl td.c{border-radius:5px;font-variant-numeric:tabular-nums}.chtbl td.r{font-size:.7rem;color:var(--ink-2)}
 .chwrap{overflow-x:auto}.chnote{font-size:.72rem;color:var(--ink-3);margin-top:4px}
+.dblbl{font-size:.8rem;color:var(--ink-2);margin:2px 2px 6px}
+/* a tap on a map button's icon counts as a tap on the button: the full screen button swaps its icon as it's tapped, and a
+   tap on the swapped-out icon used to reach the map as well and drop a pin wherever it landed on the full screen map */
+.leaflet-control svg,.leaflet-control svg *{pointer-events:none}
 .fstale{flex-basis:100%;width:100%;font-size:.84rem;line-height:1.4;padding:8px 12px;border-radius:12px;background:#fff3cd;color:#6b4e00;border:1px solid #f0d58a}
 .chinside{margin-top:12px}.chday .chip2{display:inline-block;margin:6px 6px 0 0;padding:4px 9px;border-radius:12px;background:color-mix(in srgb, var(--accent) 10%, var(--panel));font-size:.85rem}
 .fsday{position:absolute;left:50%;transform:translateX(-50%);bottom:46px;z-index:1000;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.94);border-radius:22px;box-shadow:0 2px 8px rgba(0,0,0,.3);padding:4px 6px;max-width:calc(100% - 24px)}
@@ -881,7 +885,9 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
       <div class="seg" id="oShow"><button data-o="now" aria-pressed="false">By time</button><button data-o="8am" aria-pressed="true">8am each day</button><button data-o="day" aria-pressed="false">Day average</button><button data-o="avg" aria-pressed="false">7-day average</button></div></div>
   </div>
 
+  <div class="dblbl windOld" id="wDaysLbl" hidden></div>
   <div class="daybar windOld" id="wDays" hidden></div>
+  <div class="dblbl tempOnly" id="tDaysLbl" hidden></div>
   <div class="daybar tempOnly" id="tDays" hidden></div>
   <section class="windOnly windpage" id="windPage" hidden>
     <div class="wloc"><button id="wGps" class="playbtn" aria-label="Use my location">📍 My location</button><select id="wLoc" aria-label="Location"></select></div>
@@ -4861,9 +4867,23 @@ function dayBar(box, times, slider, draw, stop){
     draw();
   };
 }
+// where a spot is, in words: "Dalby", "near Dalby", or "about 90 km E of Gold Coast" (so a pin out at sea or far from
+// anywhere is plain to see)
+function placeName(lat, lon){
+  let best = null, bd = 1e9, bla = 0, blo = 0;
+  for (const k of ["big", "small", "region"]) for (const [n, la, lo] of TOWNS[k] || []){
+    const d = kmBetween(lat, lon, la, lo); if (d < bd){ bd = d; best = n; bla = la; blo = lo; } }
+  if (!best) return `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+  if (bd < 4) return best;
+  if (bd < 25) return `near ${best}`;
+  const b = (Math.atan2((lon - blo) * Math.cos(lat * Math.PI / 180), lat - bla) * 180 / Math.PI + 360) % 360;
+  return `about ${Math.round(bd / 5) * 5} km ${COMPASS[Math.round(b / 22.5) % 16]} of ${best}`;
+}
 // each day's figures on its button, read at the pin (or Dalby before anywhere is tapped)
 function dayBarValues(box, fn){
   const at = tapAt || L.latLng(SPOT.ll[0], SPOT.ll[1]);
+  const lbl = $(box + "Lbl");
+  if (lbl) lbl.innerHTML = `${box === "tDays" ? "Each day's low / high and lowest humidity" : "Each day's strongest wind and gust"} at <b>${tapAt ? "the pin, " + placeName(at.lat, at.lng) : SPOT.name}</b>${tapAt ? "" : " · tap the map for anywhere else"}`;
   [...$(box).children].forEach(b => {
     const v = fn(b.dataset.d, at.lat, at.lng) || "", o = typeof v === "object" ? v : {text: v};
     b.querySelector("b").textContent = o.text || "";
