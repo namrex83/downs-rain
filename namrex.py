@@ -418,9 +418,13 @@ def compute_weights(sc, pts):
             full = [m for m in stats if stats[m][1] >= 0.6 * max(x[1] for x in stats.values())]
             if full:
                 avg = sum(stats[m][0] * stats[m][1] for m in full) / sum(stats[m][1] for m in full)
-                for m, (k, n) in g.get("ratio", {}).items():
-                    if m in stats and m not in full:
-                        stats[m] = (k * avg, stats[m][1])
+                for m in list(stats):
+                    if m in full:
+                        continue
+                    if m in g.get("ratio", {}):
+                        stats[m] = (g["ratio"][m][0] * avg, stats[m][1])
+                    else:   # no other model scored on its days to compare with: an even share until there is
+                        del stats[m]
             pick, source = finish(stats, grid_models, g["n"] + p["n"]), "both"
         if pick:
             out["map"][b] = {**{k: v for k, v in pick.items() if k != "ratio"}, "source": source}
