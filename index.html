@@ -431,6 +431,10 @@ body.nomarknames .leaflet-tooltip.marktip{display:none}
 .fstale{flex-basis:100%;width:100%;font-size:.84rem;line-height:1.4;padding:8px 12px;border-radius:12px;background:#fff3cd;color:#6b4e00;border:1px solid #f0d58a}
 .chinside{margin-top:12px}.chday .chip2{display:inline-block;margin:6px 6px 0 0;padding:4px 9px;border-radius:12px;background:color-mix(in srgb, var(--accent) 10%, var(--panel));font-size:.85rem}
 .fsday{position:absolute;left:50%;transform:translateX(-50%);bottom:46px;z-index:1000;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.94);border-radius:22px;box-shadow:0 2px 8px rgba(0,0,0,.3);padding:4px 6px;max-width:calc(100% - 24px)}
+.fsmodel{position:absolute;left:50%;transform:translateX(-50%);top:10px;z-index:1000;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;background:rgba(255,255,255,.94);border-radius:18px;box-shadow:0 2px 8px rgba(0,0,0,.3);padding:3px;width:max-content;max-width:calc(100% - 120px)}
+.fsmodel button{border:0;background:transparent;color:#1c2621;font:600 .78rem var(--body);padding:7px 8px;border-radius:14px;cursor:pointer;white-space:nowrap}
+.fsmodel button[aria-pressed="true"]{background:#1f6fb8;color:#fff}
+@media (max-width:600px){.fsmodel{display:grid;grid-template-columns:repeat(3,auto)}}
 .fsday button{border:0;background:#1f6fb8;color:#fff;font-size:1rem;width:40px;height:36px;border-radius:18px;cursor:pointer}
 .fsday button:disabled{background:#b8c4cf}.fsday span{font:600 .85rem var(--body);color:#1c2621;padding:0 4px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #fTiming.full .tmday{position:sticky;bottom:10px;left:auto;transform:none;margin:10px auto 0;width:max-content}
@@ -3427,7 +3431,25 @@ const fsDay = document.createElement("div"); fsDay.className = "fsday"; fsDay.hi
 fsDay.innerHTML = '<button type="button" data-k="prev" aria-label="Day before">◀</button><span></span><button type="button" data-k="next" aria-label="Next day">▶</button>';
 map.getContainer().appendChild(fsDay); L.DomEvent.disableClickPropagation(fsDay); L.DomEvent.disableScrollPropagation(fsDay);
 fsDay.onclick = e => { const b = e.target.closest("button"); if (b) { const t = $("fTp").querySelector(`[data-k="${b.dataset.k}"]`); if (t) t.click(); } };
+// In full screen on the forecast: the model buttons across the top of the map, to switch models without leaving it
+const F_NAME_FS = {gfs: "GFS", ecmwf: "ECMWF", aifs: "ECMWF AI", wn3: "Google AI", avg: "Median", namrex: "Namrex AI"};
+const fsModel = document.createElement("div"); fsModel.className = "fsmodel"; fsModel.hidden = true;
+fsModel.innerHTML = [["gfs", "GFS"], ["ecmwf", "ECMWF"], ["aifs", "EC AI"], ["wn3", "Google"], ["avg", "Median"], ["namrex", "Namrex"]]
+  .map(([m, t]) => `<button type="button" data-m="${m}" title="${F_NAME_FS[m]}">${t}</button>`).join("");
+map.getContainer().appendChild(fsModel); L.DomEvent.disableClickPropagation(fsModel); L.DomEvent.disableScrollPropagation(fsModel);
+fsModel.onclick = e => { const b = e.target.closest("button"); if (!b) return; const t = $("fModel").querySelector(`[data-m="${b.dataset.m}"]`); if (t) t.click(); setTimeout(fsDaySync, 0); };
 function fsDaySync(){
+  const fon = $("map").classList.contains("full") && tab === "fc";
+  fsModel.hidden = !fon;
+  if (fon) {
+    [...fsModel.children].forEach(b => b.setAttribute("aria-pressed", b.dataset.m === fModel));
+    // on a PC the site's tab bar shows over the top of the full screen map: sit just below it
+    const hd = document.querySelector("header"), hb = hd ? hd.getBoundingClientRect() : null, el = document.elementFromPoint(innerWidth / 2, 30);
+    fsModel.style.top = hb && el && hd.contains(el) ? Math.round(hb.bottom + 8) + "px" : "";
+  }
+  // the north arrow (follow me) goes just below the buttons rather than under them
+  const na = map.getContainer().querySelector(".northarrow");
+  if (na) na.style.top = fon ? Math.round(fsModel.offsetTop + fsModel.offsetHeight + 8) + "px" : "";
   const on = $("map").classList.contains("full") && tab === "fc" && typeof fSumN !== "undefined" && !fSumN && typeof F !== "undefined" && !!F;
   fsDay.hidden = !on; if (!on) return;
   const sel = $("fDay"), o = sel.options[sel.selectedIndex];
