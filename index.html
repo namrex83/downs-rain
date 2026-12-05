@@ -1066,6 +1066,17 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
   </section>
   <section class="panel fcOnly" hidden>
     <p class="note" style="color:var(--ink-2)" id="fInfo"></p>
+    <div class="note updtimes"><b>⏰ Best times to check: about 8am and 8pm</b> (Queensland time), when ECMWF and ECMWF AI, the models that move the forecast most, have their new runs in.
+      <details class="fold"><summary>When each part updates</summary><table class="slim"><thead><tr><th>About (Qld time)</th><th>What's new</th></tr></thead><tbody>
+        <tr><td><b>6:30–8am</b></td><td>ECMWF and ECMWF AI's overnight runs, and the chance of rain. Best morning check.</td></tr>
+        <tr><td>9–10am</td><td>A new GFS run</td></tr>
+        <tr><td>3–4pm</td><td>A new GFS run</td></tr>
+        <tr><td><b>6:30–8pm</b></td><td>ECMWF and ECMWF AI's midday runs, and the chance of rain. Best evening check.</td></tr>
+        <tr><td>9–10pm</td><td>A new GFS run</td></tr>
+        <tr><td>Twice a day</td><td>Google AI (no fixed time)</td></tr>
+        <tr><td>8:40am, 2:40pm, 8:40pm, 2:40am</td><td>Storm outlooks</td></tr>
+        <tr><td>Once a day</td><td>Namrex AI's weights, after the morning's rain is checked against the radar and gauges</td></tr>
+      </tbody></table><span class="gnote2">Times can run up to an hour late, as GitHub, which runs the updates, doesn't always start on time. If the forecast falls behind, a "not updated since" note shows above the map.</span></details></div>
     <p class="note"><b>Rain chart:</b> each model's rain at the pin (or Toowoomba), hour by hour, in mm, with the dashed median of all of them: the running total, or the rain in each 3 hours to see whether it's a morning, afternoon or overnight fall (night is shaded). All eight models, GFS, ECMWF, ECMWF AI, ACCESS-G (the Bureau's model), UK Met Office (UKMO), ICON (Germany), JMA (Japan) and Google AI (Google DeepMind's WeatherNext 3, from its daily map, timed through each day like the others), are read hourly for the spot from Open-Meteo (CC BY 4.0), with GFS, ECMWF and ECMWF AI scaled so each day matches the maps above (Open-Meteo only decides when in the day the rain falls). The dotted green <b>BOM</b> line is the Bureau of Meteorology's own forecast for the nearest town (within 40 km), stepping up at each midnight by the amount BOM gives a 50% chance of reaching; touch the chart for BOM's range and chance for that day. It comes from the BOM app's data feed, for personal use. Each line stops where its model run ends; when the lines bunch together the forecast is more certain.</p>
     <p class="note">Each forecast is the model's rain on its own grid of squares about 25 km across, smoothed for the map. It shows the broad pattern for the district, not differences between paddocks, and storm rain in particular can land well away from where the model puts it. Forecast days run 10am to 10am, the model's nearest times to 9am. Contains modified Copernicus/ECMWF data, © ECMWF, licensed under CC BY 4.0.</p>
   </section>
