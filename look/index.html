@@ -282,12 +282,15 @@ function nowcast(){
   const x = (HERE.lon - N.lon) * 111.32 * cosl, y = (HERE.lat - N.lat) * 110.57;
   if (Math.hypot(x, y) > N.range_km * 0.95) return null;
   const word = l => l >= 5 ? "heavy" : l >= 3 ? "moderate" : "light";
-  const now = lvAt(x, y); if (now >= 1) return {msg: `Raining here now (${word(now)})`, lv: now};
+  // minimum strength: level 2 (2 mm/h or more). Level 1 (0.5-2 mm/h) is often drizzle that dries before
+  // it lands, light echoes from storms aloft, or clutter on still mornings, so it no longer counts as rain here.
+  const MIN_LV = 2;
+  const now = lvAt(x, y); if (now >= MIN_LV) return {msg: `Raining here now (${word(now)})`, lv: now};
   const u = EX.mo && EX.mo.u_kmh, v = EX.mo && EX.mo.v_kmh;
   if (u == null || v == null) return null;
   for (let t = 5; t <= 90; t += 5){
     const l = lvAt(x - u * (t + age) / 60, y - v * (t + age) / 60);
-    if (l >= 1) return {msg: `Rain likely here in about ${t} minutes (${word(l)})`, lv: l};
+    if (l >= MIN_LV) return {msg: `Rain likely here in about ${t} minutes (${word(l)})`, lv: l};
   }
   return null;
 }

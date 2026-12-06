@@ -127,6 +127,10 @@ body.chartfull{overflow:hidden} body.chartfull #contactBtn{display:none!importan
   .wrap{max-width:1500px}
   #cols{display:flex;gap:16px;align-items:flex-start}
   #leftCol{flex:0 0 auto;position:sticky;top:10px}
+  /* a sticky box keeps whatever is inside it on its own layer, so a full-screen map (or chart) in here could not rise
+     above the right-hand column: the gauge table's sticky heading showed through as a bar across the map. Lift the
+     whole column while something in it is full screen. */
+  body.mapfull #leftCol,body:has(#map.full) #leftCol,body:has(#fChart.full) #leftCol,body:has(#fTiming.full) #leftCol{z-index:3000}
   #rightCol{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:12px}
   /* the right-hand column scrolls inside itself beside the map, so the page fits the window */
   #rightCol{max-height:var(--colH,none);overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-width:thin}
