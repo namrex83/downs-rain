@@ -629,6 +629,10 @@ td.n,th.n{text-align:right;font:500 .82rem var(--mono);font-variant-numeric:tabu
 .locate svg{width:20px;height:20px}
 #map.full{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;min-height:0!important;z-index:3000;border-radius:0!important;margin:0!important}
 body.mapfull{overflow:hidden}
+/* on a PC the map's column stays put as the page scrolls (sticky), which keeps everything in it in its own layer: lift
+   the whole column above the page while the map, chart or rain timing is full screen, or the tab bar and the gauge
+   table's header showed through over the full screen map */
+body.mapfull #leftCol,body:has(#fChart.full) #leftCol,body:has(#fTiming.full) #leftCol{z-index:3000}
 #map.full .leaflet-top{top:env(safe-area-inset-top,0px)}
 #map.full .mapkey{bottom:env(safe-area-inset-bottom,0px)}   /* iPhone: clear of the home bar and iOS 26's floating Safari toolbar */
 #map.full .leaflet-bottom{bottom:calc(15px + env(safe-area-inset-bottom,0px))!important}
