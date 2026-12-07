@@ -62,6 +62,8 @@ h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink
 .hours .ht{font-size:.72rem;color:var(--ink2);font-weight:600}.hours .hi{font-size:1.35rem;line-height:1.5}
 .hours .hc{font-weight:700;font-size:.95rem}.hours .hr{font-size:.72rem;color:var(--accent);font-weight:600;min-height:1em}
 .hours .hw{font-size:.68rem;color:var(--ink2);margin-top:2px}
+.hours .ht{white-space:nowrap;font-size:.66rem;letter-spacing:-.01em}.hours .hm{font-size:.72rem;font-weight:700;color:var(--ink)}
+.hnote{font-size:.68rem;color:var(--ink2);margin-top:6px;text-align:center}
 .hhead{margin-top:14px;font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);font-weight:700}
 .foot.src{font-size:.72rem;margin-top:2px}
 a.alert{display:block;text-decoration:none}
@@ -182,9 +184,10 @@ function draw(){
     <div class="hl">${x.hi != null ? `High ${Math.round(x.hi)}° · Low ${Math.round(x.lo)}°` : L.word}</div>
     <div class="say">${sentence(x, L)}</div>
     <div class="chips">${x.chance != null ? `<span class="chip">💧 ${x.chance}% chance${x.chEns ? " of 1 mm+" : ""}</span>` : ""}${x.mm != null ? `<span class="chip">🌧 ${x.mm < 0.5 ? ((x.chance || 0) >= 30 ? "under 1 mm" : "dry") : mmRange(x.mm)}</span>` : ""}${x.storm >= 1 ? `<span class="chip">⚡ ${x.storm >= 3 ? "severe storms" : x.storm === 2 ? "storms likely" : "storms possible"}</span>` : ""}${windChip(x)}${!evening && ST && ST.rh != null ? `<span class="chip">💦 Humidity ${Math.round(ST.rh)}%</span>` : !evening && OM && OM.current && OM.current.relative_humidity_2m != null ? `<span class="chip">💦 Humidity ${Math.round(OM.current.relative_humidity_2m)}%</span>` : ""}${sun}</div>
-    ${(() => { const q = qldNow(); q.setUTCMinutes(0, 0, 0); q.setUTCHours(q.getUTCHours() + 3 - q.getUTCHours() % 3);   // the next 3-hourly times, 18 hours
-      const ts = [0, 3, 6, 9, 12, 15].map(h => new Date(q.getTime() + h * 3600e3).toISOString().slice(0, 16));
-      const st = hourStrip(ts); return st ? `<div class="hhead">Next 18 hours</div>${st}` : ""; })()}`;
+    ${(() => { const q = qldNow(); q.setUTCMinutes(0, 0, 0);   // from this hour, then 3-hour blocks (12–3, 3–6, ...), 18 hours or so
+      const iso = d => d.toISOString().slice(0, 16), b = new Date(q.getTime() + (3 - q.getUTCHours() % 3) * 3600e3);
+      const ts = [iso(q), ...[0, 3, 6, 9, 12, 15].map(h => iso(new Date(b.getTime() + h * 3600e3)))];
+      const st = hourStrip(ts); return st ? `<div class="hhead">Next 18 hours</div>${st}<div class="hnote">Each box: the rain expected in those 3 hours (total mm) and the highest chance of rain during them</div>` : ""; })()}`;
   function windChip(y){
     const c = !evening && OM && OM.current ? OM.current : null;   // today: the wind now; tomorrow: the day's strongest
     let spd = c ? c.wind_speed_10m : y.wind, dir = c ? c.wind_direction_10m : y.dir, gust = c ? Math.max(c.wind_gusts_10m || 0, 0) : y.gust;
@@ -222,8 +225,10 @@ function draw(){
   });
 }
 // wind: where it blows from, as a compass point, and a plain word for how strong
-// a simple 3-hourly strip from Open-Meteo's hourly forecast: times (Queensland, "2026-12-01T15:00"), each with a
-// picture, temperature, chance of rain (and mm if any) and wind
+// a simple 3-hourly strip from Open-Meteo's hourly forecast. times: the block edges (Queensland, "2026-12-01T15:00");
+// each box covers one block: a picture (the worst weather in it), the temperature at the start, the highest chance of
+// rain in it, the total mm expected in it, and the wind at the start. Open-Meteo's rain and chance at a given hour are
+// for the hour before it, so a 3–6pm block uses the 4, 5 and 6pm values.
 function hourIcon(code, day){
   if (code >= 95) return "⛈️";
   if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82 && code !== 80)) return "🌧️";
@@ -235,14 +240,24 @@ function hourIcon(code, day){
 }
 function hourStrip(times){
   const H = OM && OM.hourly; if (!H) return "";
-  const cols = times.map(t => H.time.indexOf(t)).filter(i => i >= 0);
-  if (cols.length < 3) return "";
-  const lab = t => { const h = +t.slice(11, 13); return h === 0 ? "12am" : h === 12 ? "Noon" : h < 12 ? h + "am" : (h - 12) + "pm"; };
-  return `<div class="hours" style="grid-template-columns:repeat(${cols.length},1fr)">${cols.map(i => {
-    const p = H.precipitation_probability ? H.precipitation_probability[i] : null, mm = H.precipitation ? H.precipitation[i] : 0;
-    return `<div class="h"><div class="ht">${lab(H.time[i])}</div><div class="hi">${hourIcon(H.weather_code[i], H.is_day[i])}</div>
-      <div class="hc">${Math.round(H.temperature_2m[i])}°</div><div class="hr">${p != null ? p + "%" : ""}${mm >= 0.2 ? `<br>${mm < 1 ? mm.toFixed(1) : Math.round(mm)} mm` : ""}</div>
-      <div class="hw">${from(H.wind_direction_10m[i])} ${Math.round(H.wind_speed_10m[i])}</div></div>`; }).join("")}</div>`;
+  const ix = times.map(t => H.time.indexOf(t));
+  const blocks = [];
+  for (let k = 0; k + 1 < ix.length; k++) if (ix[k] >= 0 && ix[k + 1] > ix[k]) blocks.push([ix[k], ix[k + 1]]);
+  if (blocks.length < 3) return "";
+  const hr = t => +t.slice(11, 13), ap = h => h < 12 ? "am" : "pm", h12 = h => h % 12 || 12;
+  const lab = (a, b) => { const x = hr(H.time[a]), y = hr(H.time[b]);
+    return ap(x) === ap(y) ? `${h12(x)}–${h12(y)}${ap(y)}` : `${h12(x)}${ap(x)}–${h12(y)}${ap(y)}`; };
+  const fmm = v => v < 10 ? (+v.toFixed(1)).toString() : Math.round(v).toString();
+  return `<div class="hours" style="grid-template-columns:repeat(${blocks.length},1fr)">${blocks.map(([a, b]) => {
+    let mm = 0, p = null, code = H.weather_code[a + 1];
+    for (let i = a + 1; i <= b; i++) {
+      mm += (H.precipitation && H.precipitation[i]) || 0;
+      const q = H.precipitation_probability ? H.precipitation_probability[i] : null; if (q != null) p = Math.max(p == null ? 0 : p, q);
+      if (H.weather_code[i] > code) code = H.weather_code[i];
+    }
+    return `<div class="h"><div class="ht">${lab(a, b)}</div><div class="hi">${hourIcon(code, H.is_day[a])}</div>
+      <div class="hc">${Math.round(H.temperature_2m[a])}°</div><div class="hr">${p != null ? p + "%" : ""}</div><div class="hm">${mm >= 0.2 ? fmm(mm) + " mm" : "–"}</div>
+      <div class="hw">${from(H.wind_direction_10m[a])} ${Math.round(H.wind_speed_10m[a])}</div></div>`; }).join("")}</div>`;
 }
 // a simple wind icon (three flowing lines), drawn in the text colour
 const WIND_SVG = '<svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
