@@ -377,6 +377,11 @@ body.mapfull #contactBtn,body:has(#map.full) #contactBtn{display:none!important}
 .agrofile{text-transform:none;letter-spacing:normal;display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:var(--accent-ink,#fff);border-radius:999px;padding:9px 15px;font:600 .9rem var(--body);cursor:pointer}
 .agroop{text-transform:none;letter-spacing:normal;display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--ink-2)} .agroop input{accent-color:var(--accent)}
 #agroList{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
+.agroinfo{font-size:.8rem;background:rgba(127,127,127,.08);border-radius:8px;padding:6px 8px;margin:-2px 0 4px;max-height:60vh;overflow:auto}
+.agroinfo .aisec{padding:4px 0;border-bottom:1px solid rgba(127,127,127,.2)}.agroinfo .aisec:last-of-type{border-bottom:0}
+.agroinfo .aik{font-size:.7rem;opacity:.7;text-transform:uppercase;letter-spacing:.04em}
+.agroinfo table{border-collapse:collapse;margin-top:3px;max-width:100%}.agroinfo td{padding:1px 6px 1px 0;vertical-align:top;border-bottom:1px solid rgba(127,127,127,.15);overflow-wrap:anywhere}
+.agroinfo img{display:block;max-width:100%;margin-top:4px;background:#fff;border-radius:4px}.agroinfo .ainote{display:block;opacity:.7;margin-top:4px}
 .agrorow{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:7px 9px;background:var(--bg,#fff)}
 .agrorow .nm{flex:1;min-width:0;font:600 .88rem var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agrorow .nm small{display:block;font:400 .72rem var(--body);color:var(--ink-3)}
@@ -1040,7 +1045,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
         <label class="agroop"><input type="checkbox" id="agroAll"> On all maps</label></div>
       <p class="agropriv">🔒 <b>Private:</b> your files, drawn paddocks and marks stay on this phone or computer only. Nothing is uploaded or sent to Namrex Weather or anyone else, and no one else can see them.</p>
       <div id="agroList"></div>
-      <p class="note">Open a Google Earth file (KML or KMZ) or a shapefile (pick the .shp, .dbf and .prj together, or a .zip of them), e.g. a paddock, elevation or yield layer from an email: save the attachment to Files, then open it here). It's drawn on the map, and stays on this phone for next time: nothing is uploaded. Or <b>draw a paddock</b> yourself: tap its corners on the satellite map (or stand at each corner and tap <b>📍 Here</b>), then <b>Done</b> to name and save it, with its area in hectares; it's kept on this phone only. <b>Add a mark</b> puts a named dot on the map (tap the spot, or <b>📍 Here</b> for where you are): a gate, tank, bore, trap or anything else you want to find again. Use <b>full screen</b> and the <b>locate</b> button to see where you are in the paddock. Tap a shape for its name and details.</p>
+      <p class="note">Open a Google Earth file (KML or KMZ) or a shapefile (pick the .shp, .dbf and .prj together, or a .zip of them), e.g. a paddock, elevation or yield layer from an email: save the attachment to Files, then open it here). It's drawn on the map, and stays on this phone for next time: nothing is uploaded. Or <b>draw a paddock</b> yourself: tap its corners on the satellite map (or stand at each corner and tap <b>📍 Here</b>), then <b>Done</b> to name and save it, with its area in hectares; it's kept on this phone only. <b>Add a mark</b> puts a named dot on the map (tap the spot, or <b>📍 Here</b> for where you are): a gate, tank, bore, trap or anything else you want to find again. Use <b>full screen</b> and the <b>locate</b> button to see where you are in the paddock. Tap a shape for its name, area and details, or <b>ⓘ</b> next to a file for everything saved in it (e.g. crop, variety, rates, notes, legend and each paddock's area).</p>
     </div>
     <div id="skillPane" hidden>
       <div class="field"><span class="eyebrow">Score by</span><div class="seg" id="skShow"><button data-s="pct" aria-pressed="true">% right</button><button data-s="mm" aria-pressed="false">mm forecast vs fell</button></div></div>
@@ -6003,6 +6008,19 @@ function kmlLegend(html){
     col: /^#?[0-9a-f]{6}$/i.test(td.getAttribute("bgcolor") || "") ? "#" + td.getAttribute("bgcolor").replace("#", "") : (td.style && td.style.backgroundColor) || "", t: td.textContent.replace(/ /g, " ").trim()})));
   return rows.length > 1 ? rows : null;
 }
+// a shape's area in hectares: outer ring less any holes (rings as [[lat, lon], ...]; ringHa is with the paddock drawing below)
+const polyHa = rings => { const h = r => r && r.length >= 3 ? ringHa(r.map(([lat, lng]) => ({lat, lng}))) : 0; return Math.max(0, h(rings[0]) - rings.slice(1).reduce((s, r) => s + h(r), 0)); };
+// a file's description, read as plain text, tables (rows of cells) and pictures it names (resolved by find); nothing in it runs
+function descInfo(html, find){
+  if (!html) return null;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const tables = [...doc.querySelectorAll("table")].map(t => [...t.querySelectorAll("tr")].map(tr => [...tr.children].map(td => td.textContent.replace(/\u00a0/g, " ").trim())).filter(r => r.some(Boolean))).filter(t => t.length);
+  const pics = [...doc.querySelectorAll("img")].map(im => find && find(im.getAttribute("src") || "")).filter(u => u && /^blob:/.test(u));
+  doc.querySelectorAll("table, script, style").forEach(t => t.remove());
+  doc.querySelectorAll("br").forEach(b => b.replaceWith("\n")); doc.querySelectorAll("p, div, li, h1, h2, h3, h4, tr").forEach(b => b.append("\n"));
+  const text = (doc.body ? doc.body.textContent : "").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim().slice(0, 1500);
+  return text || tables.length || pics.length ? {text, tables, pics} : null;
+}
 // every element called tag under el, whatever namespace prefix the file gives it (kml:Placemark, gx:Track…)
 const allTag = (el, tag) => [...el.getElementsByTagNameNS("*", tag)];
 async function agroParse(name, buf){
@@ -6022,6 +6040,7 @@ async function agroParse(name, buf){
   } else kmls["doc.kml"] = new TextDecoder().decode(u8);
   const findFile = h => { const k = norm(h), base = k.split("/").pop(); return files[k] || files[Object.keys(files).find(x => x.split("/").pop() === base) || ""] || (/^https?:/i.test(h) ? h : null); };
   const group = L.featureGroup(), stats = {shapes: 0, pictures: 0, rotated: 0}, seen = {placemarks: 0, overlays: 0, links: 0, missingPics: []};
+  const info = stats.info = {about: [], layers: [], screens: [], shapes: []};   // everything else in the file, for the Details button
   const esc = v => String(v).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
   const done = new Set();
   const parseDoc = (key) => {
@@ -6039,11 +6058,18 @@ async function agroParse(name, buf){
       const id = sm.getAttribute("id"); if (!id) continue;
       const pair = allTag(sm, "Pair").find(p => txt(p, "key") === "normal"); if (pair) styles["#" + id] = styles[txt(pair, "styleUrl").replace(/^.*#/, "#")] || {};
     }
-    const popup = pm => { const nm = txt(pm, "name"), ds = txt(pm, "description");
+    const popup = (pm, ha) => { const nm = txt(pm, "name"), ds = txt(pm, "description");
       const rows = [...allTag(pm, "Data").map(d => [d.getAttribute("name"), txt(d, "value")]), ...allTag(pm, "SimpleData").map(d => [d.getAttribute("name"), d.textContent.trim()])]
         .filter(([k]) => k).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("");
-      return nm || ds || rows ? `<div class="agropop">${nm ? `<b>${esc(nm)}</b>` : ""}${ds ? `<div>${esc(ds.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 400))}</div>` : ""}${rows ? `<table>${rows}</table>` : ""}</div>` : null; };
+      return nm || ds || rows || ha > 0 ? `<div class="agropop">${nm ? `<b>${esc(nm)}</b>` : ""}${ha > 0 ? `${nm ? " · " : "Area "}${ha >= 100 ? ha.toFixed(1) : ha.toFixed(2)} ha` : ""}${ds ? `<div>${esc(ds.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 400))}</div>` : ""}${rows ? `<table>${rows}</table>` : ""}</div>` : null; };
     const ring = el => coords((allTag(el, "coordinates")[0] || {}).textContent || "");
+    for (const c of [...allTag(doc, "Document"), ...allTag(doc, "Folder")]){   // the names and notes of the file and its folders
+      const nm = txt(c, "name"), d = descInfo(txt(c, "description"), findFile);
+      if (nm || d) info.about.push({name: nm, d});
+    }
+    for (const so of allTag(doc, "ScreenOverlay")){   // a picture fixed on the screen: usually the legend or a summary
+      const icon = allTag(so, "Icon")[0], u = icon && findFile(txt(icon, "href")); if (u && /^blob:/.test(u)) info.screens.push({name: txt(so, "name"), url: u});
+    }
     for (const pm of allTag(doc, "Placemark")){
       seen.placemarks++;
       const inline = allTag(pm, "Style")[0], su = txt(pm, "styleUrl").replace(/^.*#/, "#");
@@ -6051,7 +6077,11 @@ async function agroParse(name, buf){
       if (inline){ const ps = allTag(inline, "PolyStyle")[0], ls = allTag(inline, "LineStyle")[0];
         st = {...st, ...(ps ? {fill: kmlCol(txt(ps, "color"), st.fill), nofill: txt(ps, "fill") === "0"} : {}), ...(ls ? {line: kmlCol(txt(ls, "color"), st.line), width: +txt(ls, "width") || st.width} : {})}; }
       const line = st.line || {col: "#ffd400", op: 1}, fill = st.fill || {col: "#ffd400", op: 0.25};
-      const pop = popup(pm), add = l => { if (pop) l.bindPopup(pop); l.addTo(group); stats.shapes++; };
+      let ha = 0;
+      for (const g of allTag(pm, "Polygon")){ const outer = allTag(g, "outerBoundaryIs")[0]; ha += polyHa([outer ? ring(outer) : ring(g), ...allTag(g, "innerBoundaryIs").map(ring)]); }
+      const pop = popup(pm, ha), add = l => { if (pop) l.bindPopup(pop); l.addTo(group); stats.shapes++; };
+      const rows = [...allTag(pm, "Data").map(d => [d.getAttribute("name"), txt(d, "value")]), ...allTag(pm, "SimpleData").map(d => [d.getAttribute("name"), d.textContent.trim()])].filter(([k, v]) => k && v);
+      info.shapes.push({name: txt(pm, "name"), d: descInfo(txt(pm, "description"), findFile), rows, ha});
       for (const g of allTag(pm, "Polygon")){
         const outer = allTag(g, "outerBoundaryIs")[0], inner = allTag(g, "innerBoundaryIs");
         const o = outer ? ring(outer) : ring(g); if (o.length < 3) continue;
@@ -6080,6 +6110,7 @@ async function agroParse(name, buf){
       }
       if (!corners || corners.flat().some(isNaN)) continue;
       const qi = new QuadImage(url, corners, {pane: "agro"}).addTo(group); stats.pictures++;
+      info.layers.push({name: txt(go, "name"), d: descInfo(txt(go, "description"), findFile)});
       const lg = kmlLegend(txt(go, "description")); if (lg && !stats.legend) stats.legend = {name: txt(go, "name"), rows: lg, layer: qi};
       if (!stats.label) stats.label = [txt(go, "name"), ...allTag(doc, "Folder").map(f => txt(f, "name")).filter(x => x && !/^\d{4}$/.test(x)).slice(-2)].filter(Boolean).join(" · ");
     }
@@ -6121,8 +6152,13 @@ function geoLayer(geo){
     style: f => /Point/.test((f.geometry || {}).type) ? {radius: 7, color: "#fff", weight: 2, fillColor: "#e53935", fillOpacity: 1} : {color: "#ffd400", weight: 2, fillColor: "#ffd400", fillOpacity: .2},
     pointToLayer: (f, ll) => L.circleMarker(ll, {radius: 6, color: "#fff", weight: 2, fillColor: "#e53935", fillOpacity: 1, pane: "agro"}),
     onEachFeature: (f, l) => { stats.shapes++; const pr = f.properties || {};
+      const gm = f.geometry || {}, polys = gm.type === "Polygon" ? [gm.coordinates] : gm.type === "MultiPolygon" ? gm.coordinates : [];
+      const ha = polys.reduce((s, p) => s + polyHa(p.map(r => r.map(([lo, la]) => [la, lo]))), 0);
+      (stats.info = stats.info || {about: [], layers: [], screens: [], shapes: []}).shapes.push({name: pr.Name || pr.NAME || pr.name || "",
+        rows: Object.entries(pr).filter(([, v]) => v !== null && v !== "" && typeof v !== "object").map(([k, v]) => [k, String(v)]), ha});
       if (pr.Mark && pr.Name) l.bindTooltip(esc(pr.Name), {permanent: true, direction: "right", offset: [8, 0], className: "marktip"});
       const rows = Object.entries(pr).filter(([, v]) => v !== null && v !== "").slice(0, 14);
+      if (ha > 0 && !("Area (ha)" in pr)) rows.unshift(["Area (worked out)", (ha >= 100 ? ha.toFixed(1) : ha.toFixed(2)) + " ha"]);
       if (rows.length) l.bindPopup(`<div class="agropop"><table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table></div>`); }
   }).eachLayer(l => l.addTo(group));
   if (!stats.shapes) throw new Error("no shapes in it");
@@ -6200,12 +6236,29 @@ function agroSetHide(a, cols){
   try { localStorage.setItem("agroHide:" + a.id, JSON.stringify(cols)); } catch(e){}
   agroListDraw();
 }
+// the Details panel under a file in My Locations: what's in the file besides the shapes and pictures drawn
+function agroHasInfo(a){ const f = a.stats.info; return !!f && (f.about.length || f.layers.some(l => l.name || l.d) || f.screens.length || f.shapes.length); }
+function agroInfoHTML(a){
+  const f = a.stats.info, fha = v => v >= 100 ? v.toFixed(1) : v.toFixed(2);
+  const dHTML = d => !d ? "" : `${d.text ? `<div class="aitext">${esc2(d.text).replace(/\n/g, "<br>")}</div>` : ""}${d.tables.map(t => `<table>${t.map(r => `<tr>${r.map(c => `<td>${esc2(c)}</td>`).join("")}</tr>`).join("")}</table>`).join("")}${d.pics.map(u => `<img src="${esc2(u)}" alt="">`).join("")}`;
+  const parts = [];
+  for (const x of f.about) parts.push(`<div class="aisec">${x.name ? `<b>${esc2(x.name)}</b>` : ""}${dHTML(x.d)}</div>`);
+  for (const x of f.layers) if (x.name || x.d) parts.push(`<div class="aisec"><span class="aik">Picture layer</span> ${x.name ? `<b>${esc2(x.name)}</b>` : ""}${dHTML(x.d)}</div>`);
+  for (const x of f.screens) parts.push(`<div class="aisec"><span class="aik">Legend / summary picture</span> ${x.name ? `<b>${esc2(x.name)}</b>` : ""}<img src="${esc2(x.url)}" alt=""></div>`);
+  const sh = f.shapes.filter(x => x.name || x.d || x.rows.length || x.ha > 0);
+  const tot = sh.reduce((s, x) => s + (x.ha || 0), 0), nPoly = sh.filter(x => x.ha > 0).length;
+  if (nPoly > 1) parts.push(`<div class="aisec"><span class="aik">Shapes</span> ${nPoly} shapes with an area, adding to <b>${fha(tot)} ha</b> <small>(if any overlap, e.g. a boundary drawn around its blocks, this counts the overlap twice)</small></div>`);
+  for (const x of sh.slice(0, 40)) parts.push(`<div class="aisec">${x.name ? `<b>${esc2(x.name)}</b>` : `<b>Shape</b>`}${x.ha > 0 ? ` · ${fha(x.ha)} ha` : ""}${dHTML(x.d)}${x.rows.length ? `<table>${x.rows.slice(0, 30).map(([k, v]) => `<tr><td>${esc2(k)}</td><td>${esc2(v)}</td></tr>`).join("")}</table>` : ""}</div>`);
+  if (sh.length > 40) parts.push(`<div class="aisec"><small>… and ${sh.length - 40} more shapes: tap one on the map for its details</small></div>`);
+  return `<div class="agroinfo">${parts.join("") || "<small>Nothing else is saved in this file.</small>"}<small class="ainote">Areas are worked out from the shapes in the file, so they may differ a little from your farm software's.</small></div>`;
+}
 function agroListDraw(){
   try { agroFsDraw(); } catch(e){}
   setTimeout(() => { try { markLabels(); } catch(e){} }, 0);
   $("agroList").innerHTML = AGRO.length ? AGRO.map((a, i) => `<div class="agrorow"><input type="checkbox" data-i="${i}" ${a.on ? "checked" : ""} aria-label="Show ${a.name}">
     <span class="nm">${a.name.replace(/[<&]/g, "")}<small>${[a.stats.shapes ? `${a.stats.shapes} shape${a.stats.shapes === 1 ? "" : "s"}` : "", a.stats.pictures ? `${a.stats.pictures} picture layer${a.stats.pictures === 1 ? "" : "s"}` : "", a.stats.label ? esc2(a.stats.label) : ""].filter(Boolean).join(" · ")}</small></span>
-    <button type="button" data-z="${i}">Zoom to</button><button type="button" data-x="${i}" aria-label="Remove">✕</button></div>${a.stats.legend && a.on ? legendHTML(a.stats.legend, a, i) : ""}`).join("") : "";
+    <button type="button" data-z="${i}">Zoom to</button>${agroHasInfo(a) ? `<button type="button" data-info="${i}" aria-expanded="${!!a.showInfo}" aria-label="Details">ⓘ</button>` : ""}<button type="button" data-x="${i}" aria-label="Remove">✕</button></div>${a.showInfo ? agroInfoHTML(a) : ""}${a.stats.legend && a.on ? legendHTML(a.stats.legend, a, i) : ""}`).join("") : "";
+  $("agroList").querySelectorAll("button[data-info]").forEach(b => b.onclick = () => { const a = AGRO[+b.dataset.info]; a.showInfo = !a.showInfo; agroListDraw(); });
   $("agroList").querySelectorAll("tr[data-c]").forEach(tr => tr.onclick = () => { const a = AGRO[+tr.dataset.a], c = tr.dataset.c;
     agroSetHide(a, a.hide.includes(c) ? a.hide.filter(x => x !== c) : [...a.hide, c]); });
   $("agroList").querySelectorAll("button[data-all]").forEach(b => b.onclick = e => { e.stopPropagation(); agroSetHide(AGRO[+b.dataset.all], []); });
