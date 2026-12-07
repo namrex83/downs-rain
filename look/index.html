@@ -321,9 +321,43 @@ function nowcast(){
 }
 // the Bureau's warnings that concern the Downs and SEQ (land warnings: not marine or coastal waters)
 const WARN_AREAS = /darling downs|granite belt|southeast coast|south east coast|maranoa|warrego|burnett|wide bay|condamine|balonne|moonie|weir river|macintyre|dumaresq|border rivers|brisbane|logan|albert|bremer|lockyer|warrill|teviot|mary river|gold coast|sunshine coast|ipswich|toowoomba|dawson|central highlands/i;
+// flood warnings and watches are shown only if their river comes within 100 km of the town picked: each river's main
+// towns and gauges (approximate). A flood warning for a river not in this list falls back to the areas above.
+const FLOOD_NEAR_KM = 100;
+const FLOOD_RIVERS = [
+  [/upper condamine/i, [[-28.34,152.29],[-28.21,152.03],[-28.08,151.78],[-27.53,151.19],[-27.18,151.26]]],   // Killarney, Warwick, Pratten, Cecil Plains, Dalby
+  [/lower condamine/i, [[-27.18,151.26],[-26.85,150.79],[-26.74,150.63],[-26.93,150.13],[-27.15,149.07]]],   // Dalby, Brigalow, Chinchilla, Condamine, Surat
+  [/condamine/i, [[-28.34,152.29],[-28.21,152.03],[-27.53,151.19],[-27.18,151.26],[-26.74,150.63],[-26.93,150.13]]],
+  [/maranoa/i, [[-26.49,147.98],[-26.57,148.79],[-27.15,149.07]]],   // Mitchell, Roma, Surat
+  [/upper balonne/i, [[-27.15,149.07],[-27.60,148.85],[-28.04,148.58]]],   // Surat, Beardmore, St George
+  [/lower balonne/i, [[-28.04,148.58],[-28.58,148.23],[-28.97,147.80]]],   // St George, Dirranbandi, Hebel
+  [/balonne/i, [[-27.15,149.07],[-28.04,148.58],[-28.58,148.23]]],
+  [/moonie/i, [[-27.72,150.37],[-27.86,149.68],[-28.35,148.82],[-28.63,148.87]]],   // Moonie, Flinton, Nindigully, Thallon
+  [/weir river/i, [[-28.10,150.60],[-28.42,149.87],[-28.49,149.47]]],   // upper Weir, Toobeah, Talwood
+  [/macintyre|dumaresq|border rivers|severn/i, [[-28.65,151.93],[-28.42,151.08],[-28.85,151.17],[-28.55,150.31],[-28.98,148.99]]],   // Stanthorpe, Inglewood, Texas, Goondiwindi, Mungindi
+  [/warrego/i, [[-25.80,146.58],[-26.40,146.24],[-27.25,145.98],[-28.07,145.68]]],
+  [/paroo/i, [[-27.30,145.40],[-28.16,145.05]]],
+  [/bulloo/i, [[-26.61,144.27],[-27.99,143.82]]],
+  [/dawson/i, [[-26.20,149.30],[-25.64,149.80],[-24.95,150.08]]],   // upper Dawson, Taroom, Theodore
+  [/fitzroy|nogoa|comet|mackenzie|isaac/i, [[-23.53,148.16],[-23.38,150.51]]],
+  [/burnett|auburn|boyne/i, [[-26.10,151.40],[-25.37,151.12],[-25.59,151.30],[-25.63,151.61],[-24.87,152.35]]],
+  [/mary river/i, [[-26.60,152.73],[-26.19,152.66],[-25.54,152.70]]],
+  [/lockyer/i, [[-27.55,152.12],[-27.56,152.28],[-27.52,152.40]]],   // Helidon, Gatton, Glenore Grove
+  [/bremer|warrill|teviot|purga/i, [[-28.00,152.68],[-27.64,152.59],[-27.62,152.76]]],   // Boonah, Rosewood, Ipswich
+  [/brisbane river|wivenhoe|somerset|stanley/i, [[-26.98,152.40],[-27.39,152.61],[-27.47,153.02]]],
+  [/logan|albert/i, [[-28.21,152.86],[-27.99,152.99],[-27.70,153.14]]],
+  [/coomera|nerang|gold coast|tallebudgera|currumbin/i, [[-27.95,153.30],[-28.10,153.40]]],
+  [/pine|caboolture|maroochy|mooloolah|noosa|sunshine coast/i, [[-27.28,152.97],[-27.07,152.95],[-26.60,153.00]]],
+];
+function floodNear(title){   // true/false, or null if the river isn't in the list
+  const hits = FLOOD_RIVERS.filter(([re]) => re.test(title));
+  if (!hits.length) return null;
+  return hits.some(([, pts]) => pts.some(([la, lo]) => km(HERE.lat, HERE.lon, la, lo) <= FLOOD_NEAR_KM));
+}
 function warnings(){
   const it = EX.warn && EX.warn.items; if (!it) return [];
   return it.map(w => ({...w, title: w.title.replace(/^\d+\/\d\d:\d\d\s+\w+\s+/, "")}))   // (drop the "30/09:55 EST" in front)
+    .filter(w => { if (!/flood (warning|watch)/i.test(w.title) || !HERE) return true; const n = floodNear(w.title); return n == null ? true : n; })
     .filter(w => WARN_AREAS.test(w.title) && !/marine|coastal waters|surf|tsunami|cancellation/i.test(w.title)
       && !(/final/i.test(w.title) && !/(minor|moderate|major) flood warning/i.test(w.title)))   // "Final" = it's over
     .slice(0, 4);
