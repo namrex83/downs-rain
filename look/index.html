@@ -187,7 +187,7 @@ function draw(){
     ${(() => { const q = qldNow(); q.setUTCMinutes(0, 0, 0);   // from this hour, then 3-hour blocks (12–3, 3–6, ...), 18 hours or so
       const iso = d => d.toISOString().slice(0, 16), b = new Date(q.getTime() + (3 - q.getUTCHours() % 3) * 3600e3);
       const ts = [iso(q), ...[0, 3, 6, 9, 12, 15].map(h => iso(new Date(b.getTime() + h * 3600e3)))];
-      const st = hourStrip(ts); return st ? `<div class="hhead">Next 18 hours</div>${st}<div class="hnote">Each box: the rain expected in those 3 hours (total mm) and the highest chance of rain during them</div>` : ""; })()}`;
+      const st = hourStrip(ts); return st ? `<div class="hhead">Next 18 hours</div>${st}<div class="hnote">Each box: the rain expected in those 3 hours (Namrex AI's day total, timed by the hourly forecast) and the highest chance of rain during them</div>` : ""; })()}`;
   function windChip(y){
     const c = !evening && OM && OM.current ? OM.current : null;   // today: the wind now; tomorrow: the day's strongest
     let spd = c ? c.wind_speed_10m : y.wind, dir = c ? c.wind_direction_10m : y.dir, gust = c ? Math.max(c.wind_gusts_10m || 0, 0) : y.gust;
@@ -248,10 +248,22 @@ function hourStrip(times){
   const lab = (a, b) => { const x = hr(H.time[a]), y = hr(H.time[b]);
     return ap(x) === ap(y) ? `${h12(x)}–${h12(y)}${ap(y)}` : `${h12(x)}${ap(x)}–${h12(y)}${ap(y)}`; };
   const fmm = v => v < 10 ? (+v.toFixed(1)).toString() : Math.round(v).toString();
+  // the amounts are Namrex AI's: each 10am-to-10am day's Namrex total is shared out over its hours in the same
+  // pattern as Open-Meteo's hourly rain (so the timing is Open-Meteo's and the boxes add up to Namrex's day). If
+  // Open-Meteo has no rain in a day Namrex has some, its hours are left as they are (there's no timing to go by).
+  let rain = null;
+  if (LOOK && LOOK.days && H.precipitation) {
+    const dayOf = t => hr(t) > 10 ? t.slice(0, 10) : addDays(t.slice(0, 10), -1);   // the rain day of the hour ending at t
+    const omSum = {}, scale = {};
+    H.time.forEach((t, i) => { const d = dayOf(t); omSum[d] = (omSum[d] || 0) + (H.precipitation[i] || 0); });
+    LOOK.days.forEach((d, k) => { const n = dayAt(k).mm; if (n != null && omSum[d] != null && (omSum[d] >= 0.2 || n < 0.2)) scale[d] = omSum[d] >= 0.2 ? n / omSum[d] : 0; });
+    rain = H.time.map((t, i) => { const f = scale[dayOf(t)]; return (H.precipitation[i] || 0) * (f == null ? 1 : f); });
+  }
+  const rainAt = i => rain ? rain[i] : (H.precipitation && H.precipitation[i]) || 0;
   return `<div class="hours" style="grid-template-columns:repeat(${blocks.length},1fr)">${blocks.map(([a, b]) => {
     let mm = 0, p = null, code = H.weather_code[a + 1];
     for (let i = a + 1; i <= b; i++) {
-      mm += (H.precipitation && H.precipitation[i]) || 0;
+      mm += rainAt(i);
       const q = H.precipitation_probability ? H.precipitation_probability[i] : null; if (q != null) p = Math.max(p == null ? 0 : p, q);
       if (H.weather_code[i] > code) code = H.weather_code[i];
     }
