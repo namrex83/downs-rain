@@ -1,0 +1,37 @@
+name: Radar watchdog
+
+# Back-up for the radar job's chain (each radar run starts the next). If GitHub fails to start one run (a
+# "startup failure", as at 5:19am on 8 Dec 2026), the chain stops until something restarts it. This checks every
+# 15 minutes, on its own schedule: if no radar run has started in 25 minutes and none is waiting or running, it
+# starts one. It only reads the run list and presses "Run workflow"; it takes a few seconds.
+on:
+  schedule:
+    - cron: "4,19,34,49 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  actions: write
+
+concurrency:
+  group: radar-watchdog
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Restart the radar job if it has stopped
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          busy=$(gh run list -R "$GITHUB_REPOSITORY" --workflow radar.yml --limit 20 --json status -q '[.[] | select(.status != "completed")] | length')
+          last=$(gh run list -R "$GITHUB_REPOSITORY" --workflow radar.yml --limit 1 --json createdAt,conclusion -q '.[0] | "\(.createdAt) \(.conclusion)"')
+          when=${last%% *}
+          age=$(( ( $(date +%s) - $(date -d "${when:-1970-01-01T00:00:00Z}" +%s) ) / 60 ))
+          echo "Latest radar run: $last ($age min ago); waiting or running: $busy"
+          if [ "$busy" = "0" ] && [ "$age" -gt 25 ]; then
+            gh workflow run radar.yml -R "$GITHUB_REPOSITORY" --ref main && echo "Radar job had stopped: restarted"
+          else
+            echo "Radar job is running normally"
+          fi

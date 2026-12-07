@@ -30,7 +30,7 @@ jobs:
           when=${last%% *}; status=${last##* }
           age=$(( ( $(date +%s) - $(date -d "${when:-1970-01-01T00:00:00Z}" +%s) ) / 60 ))
           echo "Latest radar run: $last ($age min ago)"
-          if [ "$status" = "completed" ] && [ "$age" -gt 60 ]; then
+          if [ "$status" = "completed" ] && [ "$age" -gt 30 ]; then
             gh workflow run radar.yml -R "$GITHUB_REPOSITORY" --ref main && echo "Restarted the radar job"
             if [ -z "$(gh issue list -R "$GITHUB_REPOSITORY" --label radar-alert --state open --json number -q '.[0].number')" ]; then
               gh label create radar-alert -R "$GITHUB_REPOSITORY" --color d73a4a --description "The radar rain map has a problem" --force >/dev/null
