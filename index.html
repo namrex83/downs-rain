@@ -379,6 +379,7 @@ body.mapfull #contactBtn,body:has(#map.full) #contactBtn{display:none!important}
 #agroList{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
 .agroinfo{font-size:.8rem;background:rgba(127,127,127,.08);border-radius:8px;padding:6px 8px;margin:-2px 0 4px;max-height:60vh;overflow:auto}
 .agroinfo .aisec{padding:4px 0;border-bottom:1px solid rgba(127,127,127,.2)}.agroinfo .aisec:last-of-type{border-bottom:0}
+.agroinfo .aiwarn{background:rgba(255,193,7,.15);border-radius:6px;padding:6px;margin:4px 0}
 .agroinfo .aik{font-size:.7rem;opacity:.7;text-transform:uppercase;letter-spacing:.04em}
 .agroinfo table{border-collapse:collapse;margin-top:3px;max-width:100%}.agroinfo td{padding:1px 6px 1px 0;vertical-align:top;border-bottom:1px solid rgba(127,127,127,.15);overflow-wrap:anywhere}
 .agroinfo img{display:block;max-width:100%;margin-top:4px;background:#fff;border-radius:4px}.agroinfo .ainote{display:block;opacity:.7;margin-top:4px}
@@ -6241,7 +6242,7 @@ function agroHasInfo(a){ const f = a.stats.info; return !!f && (f.about.length |
 function agroInfoHTML(a){
   const f = a.stats.info, fha = v => v >= 100 ? v.toFixed(1) : v.toFixed(2);
   const dHTML = d => !d ? "" : `${d.text ? `<div class="aitext">${esc2(d.text).replace(/\n/g, "<br>")}</div>` : ""}${d.tables.map(t => `<table>${t.map(r => `<tr>${r.map(c => `<td>${esc2(c)}</td>`).join("")}</tr>`).join("")}</table>`).join("")}${d.pics.map(u => `<img src="${esc2(u)}" alt="">`).join("")}`;
-  const parts = [];
+  const parts = [`<div class="aisec"><span class="aik">File</span> <b style="overflow-wrap:anywhere">${esc2(a.name)}</b></div>`];
   for (const x of f.about) parts.push(`<div class="aisec">${x.name ? `<b>${esc2(x.name)}</b>` : ""}${dHTML(x.d)}</div>`);
   for (const x of f.layers) if (x.name || x.d) parts.push(`<div class="aisec"><span class="aik">Picture layer</span> ${x.name ? `<b>${esc2(x.name)}</b>` : ""}${dHTML(x.d)}</div>`);
   for (const x of f.screens) parts.push(`<div class="aisec"><span class="aik">Legend / summary picture</span> ${x.name ? `<b>${esc2(x.name)}</b>` : ""}<img src="${esc2(x.url)}" alt=""></div>`);
@@ -6249,6 +6250,8 @@ function agroInfoHTML(a){
   const tot = sh.reduce((s, x) => s + (x.ha || 0), 0), nPoly = sh.filter(x => x.ha > 0).length;
   if (nPoly > 1) parts.push(`<div class="aisec"><span class="aik">Shapes</span> ${nPoly} shapes with an area, adding to <b>${fha(tot)} ha</b> <small>(if any overlap, e.g. a boundary drawn around its blocks, this counts the overlap twice)</small></div>`);
   for (const x of sh.slice(0, 40)) parts.push(`<div class="aisec">${x.name ? `<b>${esc2(x.name)}</b>` : `<b>Shape</b>`}${x.ha > 0 ? ` · ${fha(x.ha)} ha` : ""}${dHTML(x.d)}${x.rows.length ? `<table>${x.rows.slice(0, 30).map(([k, v]) => `<tr><td>${esc2(k)}</td><td>${esc2(v)}</td></tr>`).join("")}</table>` : ""}</div>`);
+  if (sh.length && sh.every(x => !x.rows.length && !x.d && !x.name) && !f.about.length && !f.layers.some(l => l.d))
+    parts.push(`<div class="aisec aiwarn">No details are saved with these shapes, only their outlines. In a shapefile the details (e.g. variety, rate, date, names) are in its <b>.dbf</b> part: if only the .shp was picked, remove this one (✕) and open it again picking the <b>.shp, .dbf and .prj</b> together, or the <b>.zip</b> it came in. If it still shows nothing, the export didn't include them: try another export type from your farm software (e.g. as-planted or as-applied data rather than a boundary or coverage).</div>`);
   if (sh.length > 40) parts.push(`<div class="aisec"><small>… and ${sh.length - 40} more shapes: tap one on the map for its details</small></div>`);
   return `<div class="agroinfo">${parts.join("") || "<small>Nothing else is saved in this file.</small>"}<small class="ainote">Areas are worked out from the shapes in the file, so they may differ a little from your farm software's.</small></div>`;
 }
@@ -6576,6 +6579,7 @@ $("agroFile").onchange = async e => {
       await agroStore("put", {id, name: base, geo, on: true});
       agroZoom(a);
       const bb = a.bounds; if (!set.prj && !(bb && Math.abs(bb.getNorth()) <= 90 && Math.abs(bb.getEast()) <= 180)) alert(`${base}: opened without its .prj file, so it's assumed to be in latitude/longitude. If it lands in the wrong place, pick the .prj with the .shp and .dbf.`);
+      if (!set.dbf) alert(`${base}: opened without its .dbf file, so only the shapes came in: the .dbf holds the details (e.g. variety, rate, date, names). To get them, open it again and pick the .shp and .dbf together (and the .prj), or the .zip it came in.`);
     } catch(err){ alert(`Couldn't open ${base}: ${err.message === "shp" ? "the shapefile reader didn't load (check the internet connection)" : err.message}.`); }
   }
   for (const f of all.filter(f => !["shp", "dbf", "prj", "shx", "cpg"].includes(ext(f)))){
