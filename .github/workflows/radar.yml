@@ -140,7 +140,7 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 16       # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 17       # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
@@ -1441,6 +1441,19 @@ jobs:
                   if g["radar_mm"] >= FAR_RADAR_MM and g["mm"] < g["radar_mm"] * FAR_RATIO and not phantom(g, r, c):
                       g["ignored"] = "far below the radar"
                       log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar {g['radar_mm']} mm (under {FAR_RATIO:.0%})")
+                      continue
+                  # a gauge reading far too low for its own area: three quarters or more of the gauges around it (3+ within
+                  # 15 km, else 25 km; at least 10 mm in the middle of them) caught three times as much or more, and the radar
+                  # over it shows over three times as much too. Likely blocked, late or not reporting all day (e.g. Dalby East
+                  # 4.2 mm with 20-40 mm all around, 8 Dec 2026). Judged each day on its own: the next day it's used again.
+                  dist = [(math.hypot((g["lat"] - a) * 111, (g["lon"] - b) * 99), m) for a, b, m, i in all_pts if i != id(g)]
+                  nb = [m for d_, m in dist if d_ < 15]
+                  if len(nb) < 3:
+                      nb = [m for d_, m in dist if d_ < 25]
+                  if (len(nb) >= 3 and float(np.median(nb)) >= 10 and g["mm"] < 0.35 * g["radar_mm"]
+                          and sum(m >= 3 * max(g["mm"], 1.0) for m in nb) >= 0.75 * len(nb)):
+                      g["ignored"] = "far below the gauges around it and the radar"
+                      log(f"  ignoring {g['name']}: gauge {g['mm']} mm, radar {g['radar_mm']} mm, gauges around it {sorted(nb)}")
                       continue
                   # a gauge with real rain where the radar, which saw most of the day, has none anywhere near it: more
                   # likely a gauge in the wrong place or a faulty reading than rain the radar missed (on a day the
