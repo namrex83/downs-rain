@@ -5,6 +5,7 @@ name: Weekly backup
 # it as a GitHub release ("backup-YYYY-MM-DD", under Releases), kept apart from the site. The last 8 weekly backups
 # are kept, plus the first of each month for good.
 #
+# Off GitHub: tools/google-drive-backup.gs copies each one to your own Google Drive (set up once there).
 # To restore: download the zip from Releases, unzip it, and copy back the files you need (e.g. data/) onto the
 # gh-pages branch; or ask for it to be done.
 on:
@@ -39,8 +40,15 @@ jobs:
         run: |
           tag="backup-$DAY"
           gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$tag" "namrex-site-$DAY.zip" -R "$GITHUB_REPOSITORY" --title "Site backup $DAY" \
-            --notes "Weekly backup of the published site ($FILES files: the page and all its data, including the daily rain maps and gauge history). Made automatically by the Weekly backup job." --latest=false
+          # Google Drive's copy script (tools/google-drive-backup.gs) can fetch at most 50 MB at a time, so a larger
+          # zip is saved in numbered parts (.zip.000, .zip.001, ...): join them before unzipping (cat parts > one.zip)
+          files="namrex-site-$DAY.zip"; note=""
+          if [ "$(stat -c %s "$files")" -gt 45000000 ]; then
+            split -b 45000000 -d -a 3 "$files" "$files."; rm "$files"; files=$(ls namrex-site-$DAY.zip.*)
+            note=" Saved in parts: put them together first (Mac/Linux: cat namrex-site-$DAY.zip.* > site.zip; Windows: copy /b part1+part2 site.zip), then unzip."
+          fi
+          gh release create "$tag" $files -R "$GITHUB_REPOSITORY" --title "Site backup $DAY" \
+            --notes "Weekly backup of the published site ($FILES files: the page and all its data, including the daily rain maps and gauge history). Made automatically by the Weekly backup job.$note" --latest=false
       - name: Keep the last 8 weekly backups and the first of each month
         env:
           GH_TOKEN: ${{ github.token }}
