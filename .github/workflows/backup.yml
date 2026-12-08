@@ -1,0 +1,58 @@
+name: Weekly backup
+
+# The published site (gh-pages: the page, the daily rain maps, gauge history, forecasts) is kept as a single commit
+# that's replaced on every update, so a bad publish could lose the history. Each week this zips all of it and saves
+# it as a GitHub release ("backup-YYYY-MM-DD", under Releases), kept apart from the site. The last 8 weekly backups
+# are kept, plus the first of each month for good.
+#
+# To restore: download the zip from Releases, unzip it, and copy back the files you need (e.g. data/) onto the
+# gh-pages branch; or ask for it to be done.
+on:
+  schedule:
+    - cron: "33 17 * * 0"   # Monday 3:33am Queensland time
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Zip the published site
+        run: |
+          git clone -q --depth 1 --branch gh-pages --single-branch "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" site
+          day=$(TZ=Australia/Brisbane date +%F)
+          (cd site && git archive --format=zip -9 -o "../namrex-site-$day.zip" HEAD)
+          n=$(cd site && git ls-files | wc -l)
+          echo "DAY=$day" >> "$GITHUB_ENV"; echo "FILES=$n" >> "$GITHUB_ENV"
+          ls -l "namrex-site-$day.zip"
+          test "$n" -gt 100   # don't save (or prune for) a backup of a site that's nearly empty
+      - name: Save it as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="backup-$DAY"
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" "namrex-site-$DAY.zip" -R "$GITHUB_REPOSITORY" --title "Site backup $DAY" \
+            --notes "Weekly backup of the published site ($FILES files: the page and all its data, including the daily rain maps and gauge history). Made automatically by the Weekly backup job." --latest=false
+      - name: Keep the last 8 weekly backups and the first of each month
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate -q '.[] | select(.tag_name | startswith("backup-")) | .tag_name' | sort -r > tags.txt
+          python3 - <<'PY'
+          tags = [t.strip() for t in open("tags.txt") if t.strip()]
+          keep, months = set(tags[:8]), {}
+          for t in sorted(tags):                    # the earliest backup in each month is kept for good
+              months.setdefault(t[7:14], t)
+          keep |= set(months.values())
+          open("drop.txt", "w").write("\n".join(t for t in tags if t not in keep))
+          print(f"{len(tags)} backups, keeping {len(keep)}")
+          PY
+          while read -r t; do [ -n "$t" ] && gh release delete "$t" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag && echo "Removed old backup $t"; done < drop.txt
