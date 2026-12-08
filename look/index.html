@@ -88,7 +88,7 @@ a.alert{display:block;text-decoration:none}
   <p class="foot">Rain from <b>Namrex AI</b>: the weather models blended by how well each has done here lately. Days run 10am to 10am, as rain gauges are read.</p>
   <p class="foot"><b>⏰ Best times to check:</b> about <b>8am and 8pm</b>, when the main models' new runs are in (smaller updates about 9–10am, 3–4pm and 9–10pm).</p>
   <p class="foot"><b>💧 What the % means:</b> the chance of getting <b>at least 1 mm</b> that day, not the chance of getting the amount shown. It comes from ECMWF running its forecast 51 times with small changes: 73% means 73 of every 100 runs gave 1 mm or more there. The mm figure is Namrex AI's best guess of how much falls; with a low chance, it's how much <i>if</i> it rains. (Where ECMWF's runs don't reach, the % is Open-Meteo's chance of any rain.)</p>
-  <p class="foot"><b>🕒 The 3-hour boxes:</b> each box covers the 3 hours shown (e.g. 3–6pm). The <b>mm</b> is how much rain is expected in those 3 hours: Namrex AI's total for the day, shared out over the hours when the hourly forecast (Open-Meteo) has the rain falling. So the timing is the hourly forecast's and the amounts are Namrex's. The boxes only cover the next 18 hours, so they won't always add up to the day's figure, which runs 10am to 10am. If the hourly forecast has a day dry but Namrex has rain, there's no timing to go by and the boxes show "–". The <b>%</b> is the highest chance of any rain at some point in those 3 hours, from the hourly forecast. The temperature and wind are for the start of the window, and the picture is the worst weather in it.</p>
+  <p class="foot"><b>🕒 The 3-hour boxes:</b> each box covers the 3 hours shown (e.g. 4–7pm). The <b>mm</b> is how much rain is expected in those 3 hours: Namrex AI's total for the day, shared out by when the seven forecast models, on average, have the rain falling (the same timing as the full site's forecast). So the boxes match the full site. The first box starts now, so rain earlier in the day isn't in them. Outside the area the full site's timing covers, the hourly forecast (Open-Meteo) is used for the timing instead. The boxes only cover the next 18 hours, so they won't always add up to the day's figure, which runs 10am to 10am. The <b>%</b> is the highest chance of any rain at some point in those 3 hours, from the hourly forecast. The temperature and wind are for the start of the window, and the picture is the worst weather in it.</p>
   <p class="foot">A forecast, not a promise: for warnings always check the <a href="https://www.bom.gov.au/qld/warnings/" target="_blank" rel="noopener">Bureau of Meteorology</a>.</p>
   <p class="foot src"><b>Data:</b> weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (temperature, wind, humidity, hourly forecast and Google DeepMind's WeatherNext 3; <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) ·
     contains <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data" target="_blank" rel="noopener">ECMWF open data</a> (ECMWF, ECMWF AI and the chance of rain; CC BY 4.0) ·
@@ -185,8 +185,8 @@ function draw(){
     <div class="hl">${x.hi != null ? `High ${Math.round(x.hi)}° · Low ${Math.round(x.lo)}°` : L.word}</div>
     <div class="say">${sentence(x, L)}</div>
     <div class="chips">${x.chance != null ? `<span class="chip">💧 ${x.chance}% chance${x.chEns ? " of 1 mm+" : ""}</span>` : ""}${x.mm != null ? `<span class="chip">🌧 ${x.mm < 0.5 ? ((x.chance || 0) >= 30 ? "under 1 mm" : "dry") : mmRange(x.mm)}</span>` : ""}${x.storm >= 1 ? `<span class="chip">⚡ ${x.storm >= 3 ? "severe storms" : x.storm === 2 ? "storms likely" : "storms possible"}</span>` : ""}${windChip(x)}${!evening && ST && ST.rh != null ? `<span class="chip">💦 Humidity ${Math.round(ST.rh)}%</span>` : !evening && OM && OM.current && OM.current.relative_humidity_2m != null ? `<span class="chip">💦 Humidity ${Math.round(OM.current.relative_humidity_2m)}%</span>` : ""}${sun}</div>
-    ${(() => { const q = qldNow(); q.setUTCMinutes(0, 0, 0);   // from this hour, then 3-hour blocks (12–3, 3–6, ...), 18 hours or so
-      const iso = d => d.toISOString().slice(0, 16), b = new Date(q.getTime() + (3 - q.getUTCHours() % 3) * 3600e3);
+    ${(() => { const q = qldNow(); q.setUTCMinutes(0, 0, 0);   // from this hour, then the full site's 3-hour blocks (10–1, 1–4, 4–7, 7–10), 18 hours or so
+      const iso = d => d.toISOString().slice(0, 16), b = new Date(q.getTime() + (3 - ((q.getUTCHours() - 1) % 3 + 3) % 3) * 3600e3);
       const ts = [iso(q), ...[0, 3, 6, 9, 12, 15].map(h => iso(new Date(b.getTime() + h * 3600e3)))];
       const st = hourStrip(ts); return st ? `<div class="hhead">Next 18 hours</div>${st}<div class="hnote">Rain in each 3-hour window, from Namrex AI · see “The 3-hour boxes” below</div>` : ""; })()}`;
   function windChip(y){
@@ -260,7 +260,25 @@ function hourStrip(times){
     LOOK.days.forEach((d, k) => { const n = dayAt(k).mm; if (n != null && omSum[d] != null && (omSum[d] >= 0.2 || n < 0.2)) scale[d] = omSum[d] >= 0.2 ? n / omSum[d] : 0; });
     rain = H.time.map((t, i) => { const f = scale[dayOf(t)]; return (H.precipitation[i] || 0) * (f == null ? 1 : f); });
   }
-  const rainAt = i => rain ? rain[i] : (H.precipitation && H.precipitation[i]) || 0;
+  // better: the same timing as the full site's forecast (data/om_frac.json: the average of all seven models, the share of
+  // each rain day's rain in each 3 hours from 10am, every 0.25 degrees), times Namrex AI's day total. The hourly
+  // forecast above is only the fall-back, outside that area or for a day it doesn't cover.
+  const FR = EX.frac, fr = (() => {
+    if (!FR || !FR.f || !FR.lats || !FR.lons || !LOOK || !LOOK.days) return null;
+    const near = (arr, v) => { let bi = 0; arr.forEach((x, i) => { if (Math.abs(x - v) < Math.abs(arr[bi] - v)) bi = i; }); return Math.abs(arr[bi] - v) <= 0.2 ? bi : -1; };
+    const r = near(FR.lats, HERE.lat), c = near(FR.lons, HERE.lon); if (r < 0 || c < 0) return null;
+    return (r * FR.lons.length + c) * 8;
+  })();
+  const fracAt = i => {   // Namrex mm in the hour ending at H.time[i], by the seven models' timing; null if not known
+    if (fr == null) return null;
+    const t = H.time[i], hs = (hr(t) + 23) % 24, dateStart = hs === 23 ? addDays(t.slice(0, 10), -1) : t.slice(0, 10);   // the hour's start
+    const d = hs >= 10 ? dateStart : addDays(dateStart, -1), k = LOOK.days.indexOf(d), di = FR.days.indexOf(d);
+    if (k < 0 || di < 0 || !FR.f[di]) return null;
+    const n = dayAt(k).mm; if (n == null) return null;
+    let f = FR.f[di][fr + Math.floor(((hs - 10 + 24) % 24) / 3)]; if (f == null) return null; if (f < 0) f = 12.5;
+    return n * f / 100 / 3;
+  };
+  const rainAt = i => { const v = fracAt(i); return v != null ? v : rain ? rain[i] : (H.precipitation && H.precipitation[i]) || 0; };
   return `<div class="hours" style="grid-template-columns:repeat(${blocks.length},1fr)">${blocks.map(([a, b]) => {
     let mm = 0, p = null, code = H.weather_code[a + 1];
     for (let i = a + 1; i <= b; i++) {
@@ -285,8 +303,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", 
 let EX = {};
 async function getExtra(){
   const g = async f => { try { const r = await fetch(`../data/${f}?v=` + Date.now()); return r.ok ? await r.json() : null; } catch(e){ return null; } };
-  const [obs, warn, now, mo] = await Promise.all([g("obs.json"), g("warnings.json"), g("now_rain.json"), g("motion.json")]);
-  EX = {obs, warn, now, mo};
+  const [obs, warn, now, mo, frac] = await Promise.all([g("obs.json"), g("warnings.json"), g("now_rain.json"), g("motion.json"), g("om_frac.json")]);
+  EX = {obs, warn, now, mo, frac};
 }
 const km = (a, b, c, d) => Math.hypot((a - c) * 111.2, (b - d) * 111.2 * Math.cos((a + c) / 2 * Math.PI / 180));
 function station(){   // the nearest Bureau station within 40 km with a reading in the last 90 minutes
