@@ -140,7 +140,7 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 17       # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 18       # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
@@ -1509,7 +1509,13 @@ jobs:
                       w = np.exp(-d / 25.0) / (1 + (d / 8.0) ** 2)
                       num[sl] += w * (g["mm"] - g["radar_mm"] * scale[int(r), int(c)])
                       den[sl] += w
-                  field = np.maximum(0, field + num / den)
+                  # a gauge that caught more than the scaled radar only adds rain where the radar saw some (full from 2 mm
+                  # of radar): added on dry ground too, it drew a round disc of 1-4 mm, ~30 km across, around Ballon's
+                  # lone storm (12 mm under a small cell, dry all round), 10 Dec 2026. Where the radar missed real rain,
+                  # several gauges read far above it and the "radar missed" step below draws it between them instead.
+                  res = num / den
+                  res = np.where(res > 0, res * np.clip(radar / 2.0, 0, 1), res)
+                  field = np.maximum(0, field + res)
                   # dry area: where the gauges around read nothing and none nearby caught rain, the radar's light
                   # rain is turned down to near nothing (high cloud whose rain dries out before it lands - virga -
                   # or false echoes, as around Jandowae, Millmerran and Cecil Plains in Nov 2026). Heavier falls
