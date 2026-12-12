@@ -6392,7 +6392,7 @@ function agroHide(){ document.body.classList.remove("agrotab"); agroSync(); }
 // skillmap.py). "Right" = the forecast in the same group as the rain that fell: dry (under 1 mm), 1–10, 10–25, 25 mm+.
 let SKM = null, skModel = "best", skLead = "A", skLayer = null, skSel = null, skFitted = false;
 const SK_MIN = 4;   // rain days a square needs before it's coloured (season); in one week, 2
-let skPer = "season", skIdx = -1;   // "season", or a "month" or "week" and its index in SKM.months / SKM.weeks
+let skPer = "season", skIdx = -1, skGot = 0;   // "season", or a "month" or "week" and its index in SKM.months / SKM.weeks
 const SKW = {};    // months and weeks loaded (data/skill_months/<YYYY-MM>.json, data/skill_weeks/<Sunday>.json)
 const skList = () => (SKM && SKM[skPer === "month" ? "months" : "weeks"]) || [];
 const skData = () => (skPer !== "season" && SKW[skList()[skIdx]]) || SKM;
@@ -6421,7 +6421,14 @@ function skIndex(ll){
 }
 async function skShow(){
   newDone();
-  if (!SKM) { try { SKM = await getJSON("data/skill_map.json"); } catch(e){ SKM = null; } }
+  // fetched again after 20 minutes (the page can stay open on a phone for days), weeks and months with it
+  if (!SKM || Date.now() - skGot > 20 * 60e3) {
+    const was = skPer !== "season" ? skList()[skIdx] : null;
+    try { const n = await getJSON("data/skill_map.json"); SKM = n; skGot = Date.now(); for (const k in SKW) delete SKW[k]; } catch(e){}
+    if (SKM && skPer !== "season") { const i = skList().indexOf(was); skPer = i < 0 ? "season" : skPer; skIdx = i;
+      if (i >= 0) { try { SKW[was] = await getJSON(`data/skill_${skPer === "month" ? "months" : "weeks"}/${was}.json`); } catch(e){ skPer = "season"; skIdx = -1; } }
+      if (skPer === "season") { $("skWk").hidden = true; [...$("skPer").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.p === "season")); } }
+  }
   if (!SKM || !SKM.models || !SKM.models.length) { $("skTap").textContent = "The model scores aren't ready yet. They're worked out each time the forecast updates."; return; }
   if (skModel !== "best" && !SKM.models.includes(skModel)) skModel = "best";
   $("skModel").innerHTML = [["best", "Best model"], ...SKM.models.map(m => [m, SK_NAME[m] || m])].map(([v, t]) => `<button data-v="${v}" aria-pressed="${v === skModel}">${t}</button>`).join("");
@@ -6434,12 +6441,15 @@ async function skShow(){
   if (!skFitted) { skFitted = true; if (!agroFitAll(11)) map.setView(MYLL || [-27.18, 151.26], 9, {animate: false}); }
   skMarks(); skTable();
   skNoteSet();
+  if (skPer !== "season") skSetPer(skPer, skIdx);   // the week or month's label and arrows, after fetching again
 }
 function skNoteSet(){
   const D = skData(), wk = D !== SKM;
-  const f = D.from && part(addDays(D.from, -1), {day: "numeric", month: "short"}), t = D.to && part(D.to, {day: "numeric", month: "short"});
-  $("skNote").textContent = `${wk ? `This ${skPer}: the` : "Scored over the"} rain days ${f ? `from 9am ${f} to 9am ${t}` : "so far"}. A forecast counts as right when it lands in the same group as the rain that fell on the gauge-corrected rain map: dry (under 1 mm), 1–10 mm, 10–25 mm or 25 mm+. Days that were dry and forecast dry don't count, or every model would look good. "mm forecast vs fell" adds up the rain each model forecast on those days and the rain that fell, so you can see which ran too wet or too dry, and by how much. Each square is about 25 km; squares with fewer than ${skMin()} rain days are left clear. Until the site has kept enough of its own forecasts, neighbouring squares share scores from ${SKM.spots || 30} spots across the region. Namrex AI is scored as it was at the time: the models blended with the Namrex weights the site had when each forecast was made (they change as the models' scores build up). 7 days: forecasts made about a week before. 14 days: about two weeks before, which only GFS, ECMWF AI and Google AI reach; the site started keeping those on 29 Nov, so their scores build up from mid-December. A guide to how the models have done here lately, not a promise of how they'll do next.`;
+  const to = D.to && SKM.to && D.to > SKM.to ? SKM.to : D.to;   // a week or month not finished yet: to the last day scored
+  const f = D.from && part(addDays(D.from, -1), {day: "numeric", month: "short"}), t = to && part(to, {day: "numeric", month: "short"});
+  $("skNote").textContent = `${wk ? `This ${skPer}${to !== D.to ? " so far" : ""}: the` : "Scored over the"} rain days ${f ? `from 9am ${f} to 9am ${t}` : "so far"}. A forecast counts as right when it lands in the same group as the rain that fell on the gauge-corrected rain map: dry (under 1 mm), 1–10 mm, 10–25 mm or 25 mm+. Days that were dry and forecast dry don't count, or every model would look good. "mm forecast vs fell" adds up the rain each model forecast on those days and the rain that fell, so you can see which ran too wet or too dry, and by how much. Each square is about 25 km; squares with fewer than ${skMin()} rain days are left clear. Until the site has kept enough of its own forecasts, neighbouring squares share scores from ${SKM.spots || 30} spots across the region. Namrex AI is scored as it was at the time: the models blended with the Namrex weights the site had when each forecast was made (they change as the models' scores build up). 7 days: forecasts made about a week before. 14 days: about two weeks before, which only GFS, ECMWF AI and Google AI reach; the site started keeping those on 29 Nov, so their scores build up from mid-December. A guide to how the models have done here lately, not a promise of how they'll do next.`;
 }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && SKM && tab === "outlook" && aMode === "skill" && Date.now() - skGot > 20 * 60e3) skShow(); });
 function skHide(){ if (skLayer) map.removeLayer(skLayer); if (skSel) map.removeLayer(skSel); }
 function skDraw(){
   if (skLayer) map.removeLayer(skLayer);
@@ -6517,7 +6527,8 @@ async function skSetPer(per, i){
   $("skWk").hidden = per === "season";
   if (per !== "season"){
     const lst = skList(), key = lst[i], month = per === "month";
-    $("skWkTxt").textContent = month ? part(key + "-01", {month: "long", year: "numeric"}) : `Week to ${part(key, {weekday: "short", day: "numeric", month: "short"})}`;
+    const sofar = SKM.to && (month ? addDays(SKM.to, 1).slice(0, 7) === key : key > SKM.to) ? " (so far)" : "";   // not finished yet
+    $("skWkTxt").textContent = (month ? part(key + "-01", {month: "long", year: "numeric"}) : `Week to ${part(key, {weekday: "short", day: "numeric", month: "short"})}`) + sofar;
     $("skPrev").disabled = i <= 0; $("skNext").disabled = i >= lst.length - 1;
     if (!SKW[key]) { try { SKW[key] = await getJSON(`data/skill_${month ? "months" : "weeks"}/${key}.json`); } catch(e){ $("skWkTxt").textContent = `That ${per} isn't available`; return; } }
     if (skPer !== per || skIdx !== i) return;   // changed meanwhile
@@ -6527,9 +6538,8 @@ async function skSetPer(per, i){
 $("skPer").onclick = e => { const b = e.target.closest("button"); if (!b) return;
   const per = b.dataset.p; if (per === "season") return skSetPer("season", -1);
   const lst = (SKM && SKM[per === "month" ? "months" : "weeks"]) || []; if (!lst.length) return;
-  // opens on the last finished week, or this month
-  const today = new Date().toLocaleDateString("en-CA", {timeZone: "Australia/Brisbane"});
-  skSetPer(per, per === "week" ? Math.max(0, lst.filter(w => w < today).length - 1) : lst.length - 1); };
+  // opens on the latest week with a day scored (this week so far, from its first rain day), or this month
+  skSetPer(per, per === "week" ? Math.max(0, lst.filter(w => !SKM.to || addDays(w, -6) <= SKM.to).length - 1) : lst.length - 1); };
 $("skPrev").onclick = () => skIdx > 0 && skSetPer(skPer, skIdx - 1);
 $("skNext").onclick = () => skIdx < skList().length - 1 && skSetPer(skPer, skIdx + 1);
 $("skLead").onclick = e => { const b = e.target.closest("button"); if (!b) return; skLead = b.dataset.l; [...$("skLead").children].forEach(x => x.setAttribute("aria-pressed", x === b)); skDraw(); skMarks(); skTable(); };
