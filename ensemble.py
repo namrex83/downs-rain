@@ -63,19 +63,31 @@ def pct(vals, q):
 
 
 def from_ecmwf():
+    """ECMWF's open data, from its own portal, else the copies it keeps on AWS and Azure (the portal turns people away
+    when it's busy). True if written."""
+    for src in ("ecmwf", "aws", "azure"):
+        try:
+            if from_ecmwf_src(src):
+                return True
+        except Exception as e:
+            print(f"ECMWF open data from {src} didn't work ({e})", flush=True)
+    return False
+
+
+def from_ecmwf_src(src):
     """ECMWF's own open data: its ensemble's ready-made chance of more than 1, 5, 10, 25 and 50 mm in 24 hours
     (type "ep", from all 51 runs), for each 10am-to-10am day (24 h windows ending at 00z). Written in the same
     layout as below; no likely range (that needs every run's rain). True if written."""
     import numpy as np
     import eccodes
     from ecmwf.opendata import Client
-    client = Client(source="ecmwf")
+    client = Client(source=src)
     when = client.latest(type="ep", stream="enfo", param="tpg1", step="336-360")
     # 24-hour windows ending at 00z (10am Queensland): 0-24, 24-48, ... from a 00z run; 12-36, 36-60, ... from a 12z run
     first = 24 if when.hour == 0 else 36
     ranges = [f"{e - 24}-{e}" for e in range(first, 361, 24)]
     params = [f"tpg{t}" for t in THRESH]
-    print(f"Getting ECMWF ensemble chance of rain, {when:%Y-%m-%d %HZ}, {len(ranges)} days", flush=True)
+    print(f"Getting ECMWF ensemble chance of rain from {src}, {when:%Y-%m-%d %HZ}, {len(ranges)} days", flush=True)
     client.retrieve(date=when.strftime("%Y%m%d"), time=when.hour, type="ep", stream="enfo",
                     param=params, step=ranges, target="ep.grib2")
     fields = {}
@@ -144,12 +156,18 @@ def main():
             pass
     pts = [(la, lo) for la in LATS for lo in LONS]
     runs, dates = {}, None   # point -> [[mm per day] per member]
+    miss = 0   # points in a row that didn't come
     for i0 in range(0, len(pts), CHUNK):
         chunk = pts[i0:i0 + CHUNK]
         locs = fetch(chunk)
         if not locs:
             print(f"  points {i0}+ missing", flush=True)
+            miss += 1
+            if miss >= 4:   # the server's down: keep the old map rather than wait the hour out (14 Dec: 50 min of timeouts)
+                print("Open-Meteo's ensemble server isn't answering; keeping the old map")
+                return
             continue
+        miss = 0
         for p, loc in zip(chunk, locs):
             d = loc.get("daily") or {}
             if not d.get("time"):
