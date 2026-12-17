@@ -75,7 +75,11 @@ def main():
         except (ValueError, TypeError):
             pass
     secret |= {site_key(k) for k in positions}
-    unplaced = sorted({name for _, name, _ in new if site_key(name) not in secret})
+    # as in the radar job: a plain name that is also a DDCGI gauge's ("Brookstead" beside "Brookstead (DDCGI)") is a
+    # different gauge and can't use the DDCGI gauge's position
+    ddcgi = {site_key(ln.split(",")[1]) for ln in lines if ln.count(",") == 4 and "(ddcgi)" in ln.split(",")[1].lower()}
+    unplaced = sorted({name for _, name, _ in new if site_key(name) not in secret
+                       or (site_key(name) in ddcgi and "(ddcgi)" not in name.lower())})
     out = []
     if new:
         out.append(f"Added {len(new)} reading{'s' if len(new) != 1 else ''}"
