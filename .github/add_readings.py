@@ -16,6 +16,9 @@ import re
 CSV = "my_gauges.csv"
 POS = "gauge_positions.json"
 LINE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})\s*,\s*([^,#\n]{1,60}?)\s*,\s*,\s*,\s*(\d{1,3}(?:\.\d{1,2})?)\s*$")
+ENC = "gauge_positions.enc"
+# a position from the page, locked so only the radar job can read it: enc,<name>,<sender's key>.<iv>.<locked [lat, lon]>
+ENC_LINE = re.compile(r"^\s*enc\s*,\s*([^,#\n\t]{1,60}?)\s*,\s*([A-Za-z0-9_-]{80,100}\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{20,120})\s*$")
 POS_LINE = re.compile(r"^\s*pos\s*,\s*([^,#\n]{1,60}?)\s*,\s*(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$")
 
 
@@ -31,10 +34,14 @@ def main():
     body = os.environ.get("BODY", "")
     issue = os.environ.get("ISSUE", "?")
     today = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=10)).date()
-    new, bad, saved, failed = [], [], [], []
+    new, bad, saved, failed, locked = [], [], [], [], []
     positions = json.load(open(POS)) if os.path.exists(POS) else {}
     for raw in body.splitlines():
         if POS_LINE.match(raw):   # positions are never saved in the public repository
+            continue
+        em = ENC_LINE.match(raw)
+        if em:   # locked: only the name can be read here
+            locked.append((" ".join(em.group(1).split()), em.group(2)))
             continue
         if not raw.strip() or raw.strip().startswith(("#", "<!--", ">")) or "," not in raw:
             continue
@@ -68,6 +75,14 @@ def main():
         kept += [f"{day},{name},,,{mm:g}" for day, name, mm in new]
         with open(CSV, "w") as f:
             f.write("\n".join(kept) + "\n")
+    if locked:
+        fresh = not os.path.exists(ENC) or os.path.getsize(ENC) == 0
+        with open(ENC, "a", encoding="utf-8") as f:
+            if fresh:
+                f.write("# Gauge positions sent from the page, locked: only the radar job (with the GAUGE_KEY secret) can read them.\n")
+            for name, blob in locked:
+                f.write(f"{name}\t{blob}\n")
+        saved = sorted({n for n, _ in locked})
     secret = set()
     for var in ("PRIVATE_GAUGES", "PRIVATE_GAUGES_EXTRA", "GAUGE_POSITIONS"):
         try:
@@ -75,6 +90,8 @@ def main():
         except (ValueError, TypeError):
             pass
     secret |= {site_key(k) for k in positions}
+    if os.path.exists(ENC):
+        secret |= {site_key(ln.split("\t")[0]) for ln in open(ENC, encoding="utf-8") if "\t" in ln and not ln.startswith("#")}
     # as in the radar job: a plain name that is also a DDCGI gauge's ("Brookstead" beside "Brookstead (DDCGI)") is a
     # different gauge and can't use the DDCGI gauge's position
     ddcgi = {site_key(ln.split(",")[1]) for ln in lines if ln.count(",") == 4 and "(ddcgi)" in ln.split(",")[1].lower()}
@@ -91,7 +108,7 @@ def main():
         out.append("No readings found in this issue, so nothing was added.")
     if saved:
         out.append("")
-        out.append(f"Saved the position for: {', '.join(saved)} (from the map pin). It's used to correct the map and listed in the gauge table.")
+        out.append(f"Saved the position for: {', '.join(saved)} (locked, so only the radar job can read it). It's used to correct the map from the next run.")
     if failed:
         out.append("")
         out.append(f"Couldn't save the position for: {', '.join(failed)}.")

@@ -1069,6 +1069,43 @@ jobs:
                       out.update({site_key(k): (float(v[0]), float(v[1])) for k, v in json.loads(os.environ.get(var) or "{}").items()})
                   except (ValueError, TypeError, IndexError, AttributeError):
                       log(f"  {var} secret isn't valid JSON; the gauges in it are skipped")
+              # positions sent from the page's form, locked so only this job can read them (gauge_positions.enc, opened
+              # with the GAUGE_KEY secret); the latest sent for a gauge stands
+              for name, (la, lo) in sent_positions().items():
+                  out[site_key(name)] = (la, lo)
+              return out
+
+
+          def sent_positions():
+              """{name: (lat, lon)} from gauge_positions.enc: one "name<TAB>locked position" line per position sent from the
+              page. Each is locked with the site's public key (ECDH P-256 + AES-GCM, the name bound in), so the public file
+              shows names only; GAUGE_KEY (a secret) opens them. Never written out anywhere."""
+              out = {}
+              key = (os.environ.get("GAUGE_KEY") or "").strip()
+              path = os.path.join(ROOT, "gauge_positions.enc")
+              if not key or not os.path.exists(path):
+                  return out
+              try:
+                  import base64
+                  from cryptography.hazmat.primitives.asymmetric import ec
+                  from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+                  b64 = lambda t: base64.urlsafe_b64decode(t + "=" * (-len(t) % 4))
+                  priv = ec.derive_private_key(int.from_bytes(b64(key), "big"), ec.SECP256R1())
+              except Exception as e:
+                  log(f"  GAUGE_KEY can't be used ({type(e).__name__}); positions sent from the page are skipped")
+                  return out
+              for ln in open(path, encoding="utf-8"):
+                  if "\t" not in ln or ln.startswith("#"):
+                      continue
+                  name, blob = ln.rstrip("\n").split("\t", 1)
+                  try:
+                      epk, iv, ct = (b64(x) for x in blob.split("."))
+                      shared = priv.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), epk))
+                      la, lo = json.loads(AESGCM(shared).decrypt(iv, ct, name.encode("utf-8")))
+                      if -45 < float(la) < -9 and 110 < float(lo) < 160:
+                          out[name] = (float(la), float(lo))
+                  except Exception:
+                      log(f"  the position sent for {name} couldn't be opened; skipped")
               return out
           
           
@@ -2296,7 +2333,7 @@ jobs:
 
       - name: Install
         if: steps.gate.outputs.go == 'true'
-        run: pip install numpy pillow requests
+        run: pip install numpy pillow requests cryptography
 
       - name: Get the published site
         if: steps.gate.outputs.go == 'true'
@@ -2318,6 +2355,7 @@ jobs:
           PRIVATE_GAUGES: ${{ secrets.PRIVATE_GAUGES }}   # exact positions of private gauges, {"name": [lat, lon], ...}
           PRIVATE_GAUGES_EXTRA: ${{ secrets.PRIVATE_GAUGES_EXTRA }}   # more, in the same form (gauges added later)
           GAUGE_POSITIONS: ${{ secrets.GAUGE_POSITIONS }}   # gauges sent from the page's form, same form; never written out
+          GAUGE_KEY: ${{ secrets.GAUGE_KEY }}   # opens the positions sent from the page (gauge_positions.enc); never written out
         run: python radar.py
 
       - name: Season total

@@ -42,7 +42,7 @@ jobs:
         run: |
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
-          git add my_gauges.csv
+          git add my_gauges.csv; [ -f gauge_positions.enc ] && git add gauge_positions.enc
           git commit -q -m "Gauge readings from the page (issue #$ISSUE)"
           for i in 1 2 3 4; do
             git push -q origin HEAD:main && break
