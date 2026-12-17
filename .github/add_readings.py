@@ -23,6 +23,10 @@ def site_key(name):   # as in radar.py: case, spacing and a "(DDCGI)" tag don't 
     return " ".join(name.lower().replace("(ddcgi)", "").split())
 
 
+def same_key(name):   # for replacing an earlier reading: "Brookstead" and "Brookstead (DDCGI)" are different gauges
+    return " ".join(name.lower().split())
+
+
 def main():
     body = os.environ.get("BODY", "")
     issue = os.environ.get("ISSUE", "?")
@@ -51,11 +55,11 @@ def main():
     lines = open(CSV).read().splitlines() if os.path.exists(CSV) else []
     replaced = 0
     if new:
-        keys = {(day, site_key(name)) for day, name, _ in new}
+        keys = {(day, same_key(name)) for day, name, _ in new}
         kept = []
         for ln in lines:
             parts = [x.strip() for x in ln.split(",")]
-            if len(parts) == 5 and not ln.startswith("#") and (parts[0], site_key(parts[1])) in keys:
+            if len(parts) == 5 and not ln.startswith("#") and (parts[0], same_key(parts[1])) in keys:
                 replaced += 1
                 continue
             kept.append(ln)
