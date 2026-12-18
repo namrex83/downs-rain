@@ -2477,9 +2477,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # if GitHub doesn't answer, carry on and start the next run: the "radar" concurrency group keeps at most one
+          # waiting, so an extra start costs nothing, while not starting one stopped the chain for an hour (19 Dec)
           others() { gh run list -R "$GITHUB_REPOSITORY" --workflow radar.yml --limit 20 --json databaseId,status \
-            -q "[.[] | select(.status != \"completed\" and .databaseId != $GITHUB_RUN_ID)] | length" 2>/dev/null || echo 1; }
+            -q "[.[] | select(.status != \"completed\" and .databaseId != $GITHUB_RUN_ID)] | length" 2>/dev/null || echo 0; }
           if [ "$(others)" != "0" ]; then echo "Another radar run is already lined up"; exit 0; fi
           wait=$(( 560 - ($(date +%s) - START) )); if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
           if [ "$(others)" != "0" ]; then echo "Another radar run is already lined up"; exit 0; fi
-          gh workflow run radar.yml -R "$GITHUB_REPOSITORY" --ref main && echo "Next run started"
+          for i in 1 2 3 4 5; do
+            gh workflow run radar.yml -R "$GITHUB_REPOSITORY" --ref main && { echo "Next run started"; exit 0; }
+            sleep $((i * 15))
+          done
+          echo "::warning::Couldn't start the next radar run; the watchdog or the schedule will"
