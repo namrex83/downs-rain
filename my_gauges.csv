@@ -433,3 +433,21 @@
 2026-12-17,Tarcoola,,,51
 # 2026-12-17: entered on the page (issue #34)
 2026-12-17,Brookstead hand,,,0
+# 2026-12-19: Oz Forecast DDCGI, rain since 9am yesterday as at 6am (no more rain to 9am). "-" from a gauge that's
+# reporting = 0; Dalby East (last update 8pm yesterday), Warra and Horraine (nothing all week) left out
+2026-12-19,Brookstead (DDCGI),,,0
+2026-12-19,Yandilla (DDCGI),,,1.6
+2026-12-19,Tyunga (DDCGI),,,0
+2026-12-19,Bongeen (DDCGI),,,0.2
+2026-12-19,Norwin (DDCGI),,,0
+2026-12-19,Jondaryan (DDCGI),,,3.0
+2026-12-19,Formartin (DDCGI),,,0
+2026-12-19,St Ruth (DDCGI),,,0.2
+2026-12-19,Nandi (DDCGI),,,0
+2026-12-19,Pirrinuan (DDCGI),,,0
+2026-12-19,Kupunn (DDCGI),,,0
+2026-12-19,Macalister (DDCGI),,,0.4
+2026-12-19,Daandine (DDCGI),,,0
+2026-12-19,Jimbour (DDCGI),,,0
+2026-12-19,Bowenville (DDCGI),,,0
+2026-12-19,Cooranga (DDCGI),,,0
