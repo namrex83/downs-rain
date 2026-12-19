@@ -451,3 +451,21 @@
 2026-12-19,Jimbour (DDCGI),,,0
 2026-12-19,Bowenville (DDCGI),,,0
 2026-12-19,Cooranga (DDCGI),,,0
+# 2026-12-20: Oz Forecast DDCGI, rain since 9am yesterday as at 5:15am. "-" from a gauge that's reporting = 0;
+# Daandine and Dalby East (last updates yesterday evening) and Horraine (nothing all week) left out; Warra (1.6
+# beside Warra Alert's 18.4, and it reported nothing all last week) left out as faulty
+2026-12-20,Brookstead (DDCGI),,,10.4
+2026-12-20,Yandilla (DDCGI),,,0
+2026-12-20,Tyunga (DDCGI),,,24.8
+2026-12-20,Bongeen (DDCGI),,,0
+2026-12-20,Norwin (DDCGI),,,0
+2026-12-20,Jondaryan (DDCGI),,,0.4
+2026-12-20,Formartin (DDCGI),,,0
+2026-12-20,St Ruth (DDCGI),,,0
+2026-12-20,Cooranga (DDCGI),,,24.2
+2026-12-20,Jimbour (DDCGI),,,6.8
+2026-12-20,Pirrinuan (DDCGI),,,7.6
+2026-12-20,Macalister (DDCGI),,,33.4
+2026-12-20,Nandi (DDCGI),,,7.4
+2026-12-20,Kupunn (DDCGI),,,8.4
+2026-12-20,Bowenville (DDCGI),,,2.8
