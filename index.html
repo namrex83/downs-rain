@@ -2806,7 +2806,7 @@ async function draw(){
 }
 // "Add gauge readings": a form that opens a GitHub issue with one reading per line ("date,name,,,mm"). When the
 // site owner submits it, .github/workflows/gauge-readings.yml adds them to my_gauges.csv and re-runs the radar
-// job. Gauge names used before are suggested; a new gauge's position is sent locked (only the radar job can read it).
+// job. Gauge names used before are suggested; a new gauge's position is sent with it (used to correct the map, no dot shown).
 const REPO = "namrex83/downs-rain";
 let readNames = null;
 async function gaugeNames(){
@@ -2900,21 +2900,9 @@ $("readCancel").onclick = () => $("readDlg").close();
 // issue already filled in: the owner checks them, taps it and submits. "Site owner" skips the email.
 const WEB3FORMS_KEY = "fe9e8ac1-6429-4f50-8ea1-b730b4ef51f0";   // the access key from web3forms.com (it only lets the form send email to the owner)
 try { $("readWho").value = localStorage.getItem("readWho") || ""; } catch(e){}
-// A new gauge's position goes in the issue locked: only the radar job (with the GAUGE_KEY secret) can open it, so the
-// public issue and repository show just the gauge's name. ECDH P-256 with a one-off key, then AES-GCM with the name bound in.
-const GAUGE_LOCK = "BP8fM0VgSosc22r_po8RoQmahis7FIrCgQcF-cy_crFq5v8Ng6qdm0GryGeLClbjsdLMrSyn0kYECCTS5uRt7vM";
-const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-async function lockPos(name, loc){
-  const raw = Uint8Array.from(atob(GAUGE_LOCK.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-  const site = await crypto.subtle.importKey("raw", raw, {name: "ECDH", namedCurve: "P-256"}, false, []);
-  const mine = await crypto.subtle.generateKey({name: "ECDH", namedCurve: "P-256"}, true, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey({name: "ECDH", public: site}, mine.privateKey, {name: "AES-GCM", length: 256}, false, ["encrypt"]);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({name: "AES-GCM", iv, additionalData: new TextEncoder().encode(name)}, key,
-    new TextEncoder().encode(JSON.stringify([+loc[0].toFixed(5), +loc[1].toFixed(5)])));
-  return `${b64u(await crypto.subtle.exportKey("raw", mine.publicKey))}.${b64u(iv)}.${b64u(ct)}`;
-}
-async function readIssue(){
+// A new gauge's position goes in the issue as "pos,<name>,<lat>,<lon>": saved in gauge_positions.json and used to
+// correct the map. The gauge is listed in the gauge table by name but gets no dot on the map.
+function readIssue(){
   const day = $("readDay").value;
   const all = [...$("readRows").children].map(r => [r.children[0].value.replace(/[,#\s]+/g, " ").trim(), r.children[1].value.trim(), r.loc]);
   const rows = all.filter(([n, mm]) => n && mm !== "" && !isNaN(+mm));
@@ -2922,15 +2910,12 @@ async function readIssue(){
   if (!day || !rows.length) { alert("Enter the rain day and at least one gauge with its mm."); return null; }
   const missing = rows.filter(([n, , loc]) => isNewGauge(n) && !loc).map(([n]) => n);
   if (missing.length) { alert(`Please set where ${missing.join(" and ")} ${missing.length > 1 ? "are" : "is"}: tap "I'm at the gauge" or "Pick on map" under ${missing.length > 1 ? "them" : "it"}.`); return null; }
-  // the GitHub issue is public: readings only. Who sent them and any new gauge's position go only to the owner's email;
-  // positions are then added to the private GAUGE_POSITIONS list (a GitHub secret), never to anything public
+  // the GitHub issue has the readings and any new gauge's position (who sent them goes only to the owner's email)
   const posJson = pins.map(([n, , loc]) => `"${n.replace(/"/g, "")}": [${loc[0].toFixed(5)}, ${loc[1].toFixed(5)}]`);
   const who = $("readWho").value.trim();
-  let locked = [];
-  try { locked = await Promise.all(pins.map(async ([n, , loc]) => `enc,${n},${await lockPos(n, loc)}`)); }
-  catch(e){ if (pins.length) { alert("This phone couldn't lock the gauge position(s), so they can't be sent. Try another browser."); return null; } }
+  const posLines = pins.map(([n, , loc]) => `pos,${n},${loc[0].toFixed(5)},${loc[1].toFixed(5)}`);
   const body = `Readings for the rain day to 9am ${day}.\n\n` + rows.map(([n, mm]) => `${day},${n},,,${+mm}`).join("\n")
-    + (locked.length ? "\n" + locked.join("\n") : "")
+    + (posLines.length ? "\n" + posLines.join("\n") : "")
     + "\n\n<!-- sent from the SEQ Weather Desk page -->";
   try { localStorage.setItem("readMine", JSON.stringify([...new Set(all.filter(([n]) => n).map(([n]) => n))].slice(0, 12))); } catch(e){}
   return {day, rows, pins, posJson, who, body, url: `https://github.com/${REPO}/issues/new?title=${encodeURIComponent(`Gauge readings ${day}`)}&body=${encodeURIComponent(body)}`};
@@ -2943,21 +2928,21 @@ function readSpanTxt(msg){
 }
 $("readDay").onchange = () => readSpanTxt();
 $("readOwner").onclick = async () => {
-  const r = await readIssue(); if (!r) return;
+  const r = readIssue(); if (!r) return;
   const win = window.open(r.url, "_blank"); if (win) win.opener = null; else location.href = r.url;
   $("readDlg").close();
 };
 $("readForm").onsubmit = async e => {
   e.preventDefault();
   if ($("readBot").checked) return;   // filled in by a spam robot
-  const r = await readIssue(); if (!r) return;
+  const r = readIssue(); if (!r) return;
   try { localStorage.setItem("readWho", r.who); } catch(_){}
   if (!WEB3FORMS_KEY) { alert("Sending readings by email isn't switched on yet. Please send them to Namrex Weather Co. another way for now."); return; }
   $("readSend").disabled = true; $("readSend").textContent = "Sending…";
   const lines = r.rows.map(([n, mm]) => `${n}: ${+mm} mm`).join("\n");
   const message = `Rain gauge readings for ${rainDay(r.day)} (9am to 9am), from ${r.who || "(no name given)"}:\n\n${lines || "(no readings)"}`
     + (r.pins.length ? `\n\nNew gauge${r.pins.length > 1 ? "s" : ""}: ${r.pins.map(([n, , loc]) => `${n} at ${loc[0].toFixed(5)}, ${loc[1].toFixed(5)}`).join("; ")}`
-       + `\n(The link below carries ${r.pins.length > 1 ? "these positions" : "this position"} locked, so only the site can read ${r.pins.length > 1 ? "them" : "it"}; submitting it saves ${r.pins.length > 1 ? "them" : "it"}.)` : "")
+       + `\n(Submitting the link below saves ${r.pins.length > 1 ? "these positions" : "this position"} too.)` : "")
     + `\n\nTo add the readings to the map, open this link and tap "Submit new issue" (it's public: it has only the gauge names and readings, not who sent them or where any gauge is):\n${r.url}`;
   try {
     const res = await fetch("https://api.web3forms.com/submit", {method: "POST", headers: {"Content-Type": "application/json", Accept: "application/json"},

@@ -3,9 +3,8 @@ Adds gauge readings sent from the page's "Add gauge readings" form (as a GitHub 
 
 Run by .github/workflows/gauge-readings.yml, only for issues opened by the repository owner. The issue body is in
 the BODY environment variable; each reading is a line "date,name,,,mm" (date = the morning of the 9am reading).
-A reading for a gauge and day already in the file replaces the old one. Gauge positions are never taken from the
-issue: they're kept only in secrets (PRIVATE_GAUGES, PRIVATE_GAUGES_EXTRA, GAUGE_POSITIONS), never in the public
-repository or the issue. A "pos,..." line (from an older page) is ignored and not saved. Writes a short report to report.md
+A reading for a gauge and day already in the file replaces the old one. A "pos,<name>,<lat>,<lon>" line saves that gauge's position in gauge_positions.json (public; the
+radar job uses it to correct the map but shows no dot for it). Writes a short report to report.md
 for the reply on the issue (which is public, so it names gauges and readings only).
 """
 import datetime as dt
@@ -35,9 +34,16 @@ def main():
     issue = os.environ.get("ISSUE", "?")
     today = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=10)).date()
     new, bad, saved, failed, locked = [], [], [], [], []
+    pos_new = {}
     positions = json.load(open(POS)) if os.path.exists(POS) else {}
     for raw in body.splitlines():
-        if POS_LINE.match(raw):   # positions are never saved in the public repository
+        pm = POS_LINE.match(raw)
+        if pm:   # a new gauge's position: saved in gauge_positions.json (used to correct the map; no dot is shown)
+            la, lo = float(pm.group(2)), float(pm.group(3))
+            if -45 < la < -9 and 110 < lo < 160:
+                pos_new[" ".join(pm.group(1).split())] = [round(la, 5), round(lo, 5)]
+            else:
+                failed.append(pm.group(1).strip())
             continue
         em = ENC_LINE.match(raw)
         if em:   # locked: only the name can be read here
@@ -83,6 +89,12 @@ def main():
             for name, blob in locked:
                 f.write(f"{name}\t{blob}\n")
         saved = sorted({n for n, _ in locked})
+    if pos_new:
+        positions.update(pos_new)
+        with open(POS, "w") as f:
+            json.dump(positions, f, indent=1, sort_keys=True)
+            f.write("\n")
+        saved = sorted(set(saved) | set(pos_new))
     secret = set()
     for var in ("PRIVATE_GAUGES", "PRIVATE_GAUGES_EXTRA", "GAUGE_POSITIONS"):
         try:
@@ -108,7 +120,7 @@ def main():
         out.append("No readings found in this issue, so nothing was added.")
     if saved:
         out.append("")
-        out.append(f"Saved the position for: {', '.join(saved)} (locked, so only the radar job can read it). It's used to correct the map from the next run.")
+        out.append(f"Saved the position for: {', '.join(saved)}. It's used to correct the map from the next run (listed in the gauge table, no dot on the map).")
     if failed:
         out.append("")
         out.append(f"Couldn't save the position for: {', '.join(failed)}.")
