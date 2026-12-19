@@ -412,7 +412,9 @@ body.agrodrawing #map{cursor:crosshair}
 .agrodraw .dbtns{display:flex;flex-wrap:wrap;gap:5px}
 .agrodraw button{border:1px solid #1f6fbf;color:#1f6fbf;background:#fff;border-radius:999px;padding:5px 8px;font:600 .74rem var(--body);cursor:pointer}
 .agrodraw button.go{background:#1f6fbf;color:#fff} .agrodraw button:disabled{opacity:.4}
-.leaflet-tooltip.marktip{background:rgba(255,255,255,.92);border:0;border-radius:6px;padding:1px 6px;font:700 .72rem var(--body);color:#1c2621;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+/* your marks' names look like the town names: white with a dark edge, no box */
+.leaflet-tooltip.marktip{background:none;border:0;padding:0 2px;font:700 13px/1 var(--body);color:#fff;box-shadow:none;
+  text-shadow:0 0 3px #000,0 0 2px #000,0 1px 1px #000}
 .leaflet-tooltip.marktip::before{display:none}
 body.nomarknames .leaflet-tooltip.marktip{display:none}
 .markbtn a.on svg path, .markbtn a.on svg circle{stroke:#fff}
@@ -6169,13 +6171,15 @@ function geoLayer(geo){
   const group = L.featureGroup(), stats = {shapes: 0, pictures: 0};
   L.geoJSON(geo, {pane: "agro",
     style: f => /Point/.test((f.geometry || {}).type) ? {radius: 7, color: "#fff", weight: 2, fillColor: "#e53935", fillOpacity: 1} : {color: "#ffd400", weight: 2, fillColor: "#ffd400", fillOpacity: .2},
-    pointToLayer: (f, ll) => L.circleMarker(ll, {radius: 6, color: "#fff", weight: 2, fillColor: "#e53935", fillOpacity: 1, pane: "agro"}),
+    pointToLayer: (f, ll) => (f.properties || {}).Mark   // a mark: a small dot like a town's
+      ? L.circleMarker(ll, {radius: 4, color: "#fff", weight: 1.5, fillColor: "#1c2621", fillOpacity: 1, pane: "agro"})
+      : L.circleMarker(ll, {radius: 6, color: "#fff", weight: 2, fillColor: "#e53935", fillOpacity: 1, pane: "agro"}),
     onEachFeature: (f, l) => { stats.shapes++; const pr = f.properties || {};
       const gm = f.geometry || {}, polys = gm.type === "Polygon" ? [gm.coordinates] : gm.type === "MultiPolygon" ? gm.coordinates : [];
       const ha = polys.reduce((s, p) => s + polyHa(p.map(r => r.map(([lo, la]) => [la, lo]))), 0);
       (stats.info = stats.info || {about: [], layers: [], screens: [], shapes: []}).shapes.push({name: pr.Name || pr.NAME || pr.name || "",
         rows: Object.entries(pr).filter(([, v]) => v !== null && v !== "" && typeof v !== "object").map(([k, v]) => [k, String(v)]), ha});
-      if (pr.Mark && pr.Name) l.bindTooltip(esc(pr.Name), {permanent: true, direction: "right", offset: [8, 0], className: "marktip"});
+      if (pr.Mark && pr.Name) l.bindTooltip(esc(pr.Name), {permanent: true, direction: "right", offset: [4, 0], className: "marktip"});
       const rows = Object.entries(pr).filter(([, v]) => v !== null && v !== "").slice(0, 14);
       if (ha > 0 && !("Area (ha)" in pr)) rows.unshift(["Area (worked out)", (ha >= 100 ? ha.toFixed(1) : ha.toFixed(2)) + " ha"]);
       if (rows.length) l.bindPopup(`<div class="agropop"><table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table></div>`); }
