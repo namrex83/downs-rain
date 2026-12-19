@@ -417,6 +417,15 @@ body.agrodrawing #map{cursor:crosshair}
   text-shadow:0 0 3px #000,0 0 2px #000,0 1px 1px #000}
 .leaflet-tooltip.marktip::before{display:none}
 body.nomarknames .leaflet-tooltip.marktip{display:none}
+/* Rainfall map, zoomed out: each mark is one pill in the rain colour, a two-letter code and the mm */
+.leaflet-tooltip.marktip .mkpill{display:block;padding:3px 6px;border:1.5px solid #fff;border-radius:999px;font:400 12px/1 var(--body);text-shadow:none;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.mkpill b{font-weight:700}
+.mkpill i{font-style:normal;margin-right:4px}
+/* the map lets taps through to the rain under your files; a mark showing its rain takes its own tap (name and mm) */
+body.markrain:not(.agrodrawing) .leaflet-agro-pane path.markdot{pointer-events:auto!important}
+/* while your marks show the rain, the towns step back: smaller, lighter and no dot */
+body.markrain .town i{display:none}
+body.markrain .town span, body.markrain .town.big span{right:auto;left:0;transform:translateX(-50%);font-size:11px;font-weight:400;color:#e4e8e4}
 .markbtn a.on svg path, .markbtn a.on svg circle{stroke:#fff}
 .skkey{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:.78rem;color:var(--ink-2);margin:6px 0}
 .skkey i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
@@ -1300,7 +1309,7 @@ function townsForZoom(){
 function declutter(){   // measure every label in one go, then hide the overlapping ones (reading and writing in turn was slow)
   const els = [];
   for (const layer of [regionTowns, bigTowns, smallTowns]) layer.eachLayer(m => { const el = m.getElement(); if (el) { el.style.visibility = ""; els.push(el); } });
-  const kept = [...document.querySelectorAll(".glabel")].map(el => el.getBoundingClientRect());
+  const kept = [...document.querySelectorAll(".glabel, .marktip")].filter(el => el.style.visibility !== "hidden").map(el => el.getBoundingClientRect()).filter(r => r.width);
   const rects = els.map(el => { const sp = el.querySelector("span"); return sp ? sp.getBoundingClientRect() : null; });
   const hits = (a, b) => a.left < b.right + 3 && b.left < a.right + 3 && a.top < b.bottom + 2 && b.top < a.bottom + 2;
   const hide = [];
@@ -3284,7 +3293,22 @@ const MarkNames = L.Control.extend({ options: {position: "topleft"}, onAdd(){
   L.DomEvent.on(markBtn, "click", e => { L.DomEvent.preventDefault(e); markNames = !markNames; try { localStorage.setItem("markNames", markNames ? "1" : "0"); } catch(_){} markLabels(); });
   return box; } });
 let markCtl = null;
-// your marks (My Locations) show the rain at them after their name on the Rainfall map, for the day or span showing
+// a short code for each mark, worked out on the phone (the names stay there): the initials of a name of two or more
+// words, otherwise its first two letters; if that's taken, its first letter with a later one, so no two are the same
+function markCodes(names){
+  const used = new Set();
+  return names.map(nm => {
+    const w = String(nm).split(/[^\p{L}\p{N}]+/u).filter(Boolean), all = [...w.join("")], cap = x => x.toUpperCase(), tries = [];
+    if (!all.length) all.push("?");
+    if (w.length > 1) tries.push(cap([...w[0]][0] + (/^\d+$/.test(w[w.length - 1]) ? w[w.length - 1] : [...w[1]][0])));
+    for (const ch of all.slice(1)) tries.push(cap(all[0]) + ch.toLowerCase());
+    for (let i = 1; i <= names.length + 1; i++) tries.push(cap(all[0]) + i);
+    const code = tries.find(t => !used.has(t.toLowerCase())); used.add(code.toLowerCase()); return code; });
+}
+const MARK_PILL_ZOOM = 11;   // under this a mark is a pill; from here in, a dot with its full name
+const mmColour = v => { let c = "#eceff1"; if (v != null && idx) rainBreaks().forEach((b, i) => { if (v >= b) c = idx.ramp[i] || c; }); return c; };
+const inkOn = c => { const [r, g, b] = hex(c).map(x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b > .179 ? "#000" : "#fff"; };
+// your marks (My Locations) show the rain at them on the Rainfall map, for the day or span showing
 function markLabels(){
   const marks = (typeof AGRO !== "undefined" ? AGRO : []).filter(a => String(a.id).startsWith("mark-") && a.on);
   const showing = marks.length && map.hasLayer(agroGroup);
@@ -3292,14 +3316,46 @@ function markLabels(){
   if (markCtl) markCtl.getContainer().style.display = showing ? "" : "none";
   document.body.classList.toggle("nomarknames", !markNames);
   if (markBtn) { markBtn.classList.toggle("on", markNames); markBtn.title = markNames ? "Hide your marks' names" : "Show your marks' names"; markBtn.setAttribute("aria-label", markBtn.title); }
-  for (const a of (typeof AGRO !== "undefined" ? AGRO : [])){
-    if (!String(a.id).startsWith("mark-")) continue;
-    a.layer.eachLayer(l => { const nm = l.feature && l.feature.properties && l.feature.properties.Name; if (!nm || !l.getTooltip()) return;
-      const v = tab === "rain" && l.getLatLng ? valueAt(l.getLatLng().lat, l.getLatLng().lng) : null;
-      const esc3 = x => String(x).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-      l.setTooltipContent(tab === "rain" ? `${esc3(nm)} · <b>${v == null ? "–" : fmt(v) + " mm"}</b>` : esc3(nm)); });
+  const rain = tab === "rain", pills = rain && markNames && map.getZoom() < MARK_PILL_ZOOM;
+  document.body.classList.toggle("markrain", !!(showing && rain && markNames));
+  const esc3 = x => String(x).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  const ms = [];
+  for (const a of marks) a.layer.eachLayer(l => { const nm = l.feature && l.feature.properties && l.feature.properties.Name; if (nm && l.getTooltip() && l.getLatLng) ms.push({l, nm}); });
+  const codes = markCodes(ms.map(m => m.nm));
+  const pill = (m, code) => `<span class="mkpill" style="background:${m.col};color:${inkOn(m.col)}">${code ? `<i>${code}</i>` : ""}<b>${m.v == null ? "–" : Math.round(m.v)}</b></span>`;
+  ms.forEach((m, i) => { const {l, nm} = m, ll = l.getLatLng(), v = rain ? valueAt(ll.lat, ll.lng) : null, col = mmColour(v), mm = v == null ? "–" : fmt(v);
+    m.v = v; m.col = col; m.pt = map.latLngToContainerPoint(ll);
+    if (!l._plain) { l._plain = {radius: l.options.radius, color: l.options.color, weight: l.options.weight, opacity: 1, fillColor: l.options.fillColor, fillOpacity: l.options.fillOpacity}; l._plainPop = l.getPopup() && l.getPopup().getContent(); }
+    l.setPopupContent(rain ? `<b>${esc3(nm)}</b><br>${v == null ? "No data" : `${v.toFixed(1)} mm`}` : l._plainPop);
+    markTip(m, pills ? "center" : "right");
+    l.setTooltipContent(!rain ? esc3(nm) : pills ? pill(m, esc3(codes[i])) : `${esc3(nm)} · <b>${mm}${v == null ? "" : " mm"}</b>`); });
+  const box = m => { const el = m.l.getTooltip().getElement(); return el && el.isConnected ? el.getBoundingClientRect() : null; };
+  const over = (p, q, g = 1) => p.left < q.right + g && q.left < p.right + g && p.top < q.bottom + g && q.top < p.bottom + g;
+  const hide = (m, on) => { const el = m.l.getTooltip().getElement(); if (el) el.style.visibility = on ? "hidden" : ""; m.off = on; };
+  ms.forEach(m => hide(m, false));
+  if (rain && markNames && showing) {
+    if (pills) {   // where two touch, the drier one drops its code; still touching: the wetter one stays, the other is a dot
+      const wet = [...ms].sort((p, q) => (q.v ?? -1) - (p.v ?? -1)), r = new Map(ms.map(m => [m, box(m)])), kept = [];
+      for (const m of [...wet].reverse()) { const p = r.get(m); if (p && ms.some(q => q !== m && r.get(q) && over(p, r.get(q)))) { m.l.setTooltipContent(pill(m)); r.set(m, box(m)); } }
+      for (const m of wet) { const p = box(m); if (!p) continue; if (kept.some(q => over(p, q))) hide(m, true); else kept.push(p); }
+    } else {   // close in: the name goes to the right of its dot, to the left if that's taken, and waits if neither fits
+      const o = map.getContainer().getBoundingClientRect(), dots = ms.map(m => ({left: o.left + m.pt.x - 6, right: o.left + m.pt.x + 6, top: o.top + m.pt.y - 6, bottom: o.top + m.pt.y + 6})), kept = [];
+      const bad = (p, i) => kept.some(q => over(p, q)) || dots.some((q, j) => j !== i && over(p, q));
+      ms.forEach((m, i) => { let p = box(m); if (!p) return;
+        if (bad(p, i)) { markTip(m, "left"); m.l.getTooltip().update(); p = box(m); if (bad(p, i)) { hide(m, true); return; } }
+        kept.push(p); });
+    }
   }
+  ms.forEach(m => { const {l} = m, el = l.getElement(); if (el) el.classList.add("markdot");
+    if (!rain) { l.setStyle(l._plain); l.setRadius(l._plain.radius); return; }
+    if (pills && !m.off) {   // the pill stands for the dot; an unseen circle under it takes the tap (up to 40 px, less beside a neighbour)
+      const near = Math.min(...ms.filter(q => q !== m).map(q => m.pt.distanceTo(q.pt)), 40);
+      l.setStyle({stroke: false, fillOpacity: 0}); l.setRadius(Math.max(10, near / 2)); }
+    else { l.setStyle({stroke: true, color: "#fff", weight: 1.5, opacity: 1, fillColor: m.col, fillOpacity: 1}); l.setRadius(4.5); } });
+  declutter();
 }
+function markTip(m, dir){ const o = m.l.getTooltip().options; o.direction = dir; o.offset = dir === "center" ? [0, 0] : dir === "left" ? [-4, 0] : [4, 0]; }
+map.on("zoomend", () => { if (tab === "rain") markLabels(); });
 function refreshDots(){
   markLabels();
   if (tab !== "rain") { map.removeLayer(dotLayer); return; }
