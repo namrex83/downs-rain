@@ -431,7 +431,6 @@
 2026-12-17,Kupunn (DDCGI),,,0
 # 2026-12-17: entered on the page (issue #33)
 # 2026-12-17: entered on the page (issue #34)
-2026-12-17,Brookstead hand,,,0
 # 2026-12-19: Oz Forecast DDCGI, rain since 9am yesterday as at 6am (no more rain to 9am). "-" from a gauge that's
 # reporting = 0; Dalby East (last update 8pm yesterday), Warra and Horraine (nothing all week) left out
 2026-12-19,Brookstead (DDCGI),,,0
@@ -470,5 +469,5 @@
 2026-12-20,Bowenville (DDCGI),,,2.8
 # 2026-12-17: entered on the page (issue #35)
 2026-12-17,Tarcoola,,,51
-# 2026-12-17: entered on the page (issue #36)
-2026-12-17,Brookstead,,,0.5
+# 2026-12-17: entered on the page (issue #36) as "Brookstead": the Brookstead hand gauge (replaces its 0)
+2026-12-17,Brookstead hand,,,0.5

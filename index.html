@@ -2822,7 +2822,8 @@ async function gaugeNames(){
 // Gauges with a saved position (names only, from data/gauge_known.json). A name not on it is a new gauge: its row
 // asks where it is (phone location, a spot picked on the map, or the map pin) and won't send without one.
 let knownGauges = null;
-const gaugeKey = n => n.toLowerCase().replace("(ddcgi)", "").split(/\s+/).filter(Boolean).join(" ");
+// (a DDCGI gauge's name keeps its "(ddcgi)": "Brookstead" and "Brookstead (DDCGI)" are different gauges)
+const gaugeKey = n => n.toLowerCase().replace(/\(\s*ddcgi\s*\)/, " (ddcgi)").split(/\s+/).filter(Boolean).join(" ");
 async function loadKnown(){
   if (knownGauges && knownGauges.size) return;
   try { knownGauges = new Set(await getJSON("data/gauge_known.json")); }

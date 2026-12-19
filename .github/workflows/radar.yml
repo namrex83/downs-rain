@@ -1298,6 +1298,14 @@ jobs:
                   keys |= {site_key(k) for k in json.load(open(os.path.join(ROOT, "gauge_positions.json")))}
               except (OSError, ValueError):
                   pass
+              # a DDCGI gauge is listed as "<name> (ddcgi)", so a plain name like "Brookstead" (a different gauge, which
+              # can't use the DDCGI one's position) still counts as new on the page and is asked where it is
+              try:
+                  ddcgi = {site_key(ln.split(",")[1]) for ln in open(os.path.join(ROOT, "my_gauges.csv"))
+                           if ln.count(",") == 4 and "(ddcgi)" in ln.split(",")[1].lower()}
+              except OSError:
+                  ddcgi = set()
+              keys = {f"{k} (ddcgi)" if k in ddcgi else k for k in keys}
               p = os.path.join(DATA, "gauge_known.json")
               text = json.dumps(sorted(keys))
               if not os.path.exists(p) or open(p).read() != text:
