@@ -140,7 +140,7 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 19       # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 20       # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
@@ -1644,8 +1644,9 @@ jobs:
                       hg = np.exp(-(np.maximum(d - GAUGE_HOLD_FLAT_KM, 0) / GAUGE_HOLD_KM) ** 2)
                       hold[sl] = np.maximum(hold[sl], hg)
                       # nearest gauge wins near its own spot; only gauges within reach count (every gauge out to 60 km
-                      # used to add a little, pulling a gauge's own spot toward the area's average)
-                      wi = hg / (d * d + 0.25)
+                      # used to add a little, pulling a gauge's own spot toward the area's average). Squared, so a
+                      # gauge 2 km away barely counts at another's spot (Daandine 22.8 held Tarcoola 51 at 47.7)
+                      wi = hg / (d * d + 0.25) ** 2
                       tnum[sl] += wi * g["mm"]
                       tden[sl] += wi
                   field = field * (1 - hold) + np.where(tden > 0, tnum / np.maximum(tden, 1e-12), 0) * hold
@@ -1760,11 +1761,11 @@ jobs:
                   meta = {k: meta[k] for k in ("frames", "coverage_pct", "rebuilt") if k in meta}
                   meta.update({"bias": round(bias, 2), "bias_overall": round(overall, 2), "gauges_used": npairs,
                                "gauges": public(gauges + waiting(mine)), "my_gauges": gauge_key(mine), "fwo_key": fkey})
-                  write_outputs(day, radar, field, meta)
+                  write_outputs(day, radar, field, meta, gauges)
                   log(f"Re-corrected {day} with {len(usable(mine))} of your gauge reading(s) and {len(fwo)} flood-warning gauge(s): radar x{bias:.2f} at Dalby")
           
           
-          def write_outputs(day, radar, field, meta):
+          def write_outputs(day, radar, field, meta, gauges=()):
               os.makedirs(DATA, exist_ok=True)
               s, w, n_, e = bounds()
               corr_m = to_mercator(field)
@@ -1774,6 +1775,21 @@ jobs:
               # coarse value grid for tap-to-read on the page (tenths of mm, -1 = no data)
               enc = lambda m: np.where(np.isnan(halve(m)), -1, np.round(halve(m) * 10)).astype(int)
               vals, raw_vals = enc(corr_m), enc(rad_m)
+              # the tap-to-read square a gauge sits in shows the map at the gauge, not the square's average (a 2 km
+              # square beside a sharp edge read 46 over Tarcoola's 51, 17 Dec 2026); a square with two gauges is left
+              H, W = vals.shape
+              mg = lambda a: math.log(math.tan(math.pi / 4 + math.radians(a) / 2))
+              cells = {}
+              for g in gauges:
+                  if g.get("corrected_mm") is None or g.get("lat") is None or g.get("ignored"):
+                      continue
+                  x = int((g["lon"] - w) / (e - w) * W)
+                  y = int((mg(n_) - mg(g["lat"])) / (mg(n_) - mg(s)) * H)
+                  if 0 <= x < W and 0 <= y < H and vals[y, x] >= 0:
+                      cells.setdefault((y, x), []).append(g["corrected_mm"])
+              for (y, x), v in cells.items():
+                  if len(v) == 1:
+                      vals[y, x] = int(round(v[0] * 10))
               meta.update({"date": day, "bounds": [s, w, n_, e], "grid_w": int(vals.shape[1]),
                            "grid_h": int(vals.shape[0]), "grid": vals.flatten().tolist(),
                            "grid_raw": raw_vals.flatten().tolist()})
@@ -2215,7 +2231,7 @@ jobs:
                               "gauges_used": npairs, "gauges": public(gauges + waiting(mine)), "my_gauges": gauge_key(mine),
                               "fwo_key": gauge_key([g for g in gauges if g.get("source") == "BOM flood"])}
                       save_radar_total(day, radar)
-                      write_outputs(day, radar, field, meta)
+                      write_outputs(day, radar, field, meta, gauges)
                       try:
                           ro, rmin = outer_radar(day, win)
                           if ro is not None:
