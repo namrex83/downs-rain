@@ -3278,16 +3278,19 @@ const MarkNames = L.Control.extend({ options: {position: "topleft"}, onAdd(){
   L.DomEvent.on(markBtn, "click", e => { L.DomEvent.preventDefault(e); markNames = !markNames; try { localStorage.setItem("markNames", markNames ? "1" : "0"); } catch(_){} markLabels(); });
   return box; } });
 let markCtl = null;
-// a short code for each mark, worked out on the phone (the names stay there): the initials of a name of two or more
-// words, otherwise its first two letters; if that's taken, its first letter with a later one, so no two are the same
+// a short code for each mark, worked out on the phone (the names stay there): the first three letters of its name;
+// if that's taken (two "Paddock ..."), the first two with its number or a later letter, so no two are the same
 function markCodes(names){
   const used = new Set();
   return names.map(nm => {
     const w = String(nm).split(/[^\p{L}\p{N}]+/u).filter(Boolean), all = [...w.join("")], cap = x => x.toUpperCase(), tries = [];
     if (!all.length) all.push("?");
-    if (w.length > 1) tries.push(cap([...w[0]][0] + (/^\d+$/.test(w[w.length - 1]) ? w[w.length - 1] : [...w[1]][0])));
-    for (const ch of all.slice(1)) tries.push(cap(all[0]) + ch.toLowerCase());
-    for (let i = 1; i <= names.length + 1; i++) tries.push(cap(all[0]) + i);
+    const lo = x => x.toLowerCase(), head = cap(all[0]) + all.slice(1, 3).map(lo).join("");
+    tries.push(head);
+    const num = w.length > 1 && /^\d+$/.test(w[w.length - 1]) ? w[w.length - 1] : "";
+    if (num) tries.push(head + num, cap(all[0]) + lo(all[1] || "") + num);
+    for (const ch of all.slice(3)) tries.push(cap(all[0]) + lo(all[1] || "") + lo(ch));
+    for (let i = 1; i <= names.length + 1; i++) tries.push(head + i);
     const code = tries.find(t => !used.has(t.toLowerCase())); used.add(code.toLowerCase()); return code; });
 }
 const MARK_PILL_ZOOM = 11;   // under this a mark is a pill; from here in, a dot with its full name
@@ -3319,10 +3322,19 @@ function markLabels(){
   const hide = (m, on) => { const el = m.l.getTooltip().getElement(); if (el) el.style.visibility = on ? "hidden" : ""; m.off = on; };
   ms.forEach(m => hide(m, false));
   if (rain && markNames && showing) {
-    if (pills) {   // where two touch, the drier one drops its code; still touching: the wetter one stays, the other is a dot
-      const wet = [...ms].sort((p, q) => (q.v ?? -1) - (p.v ?? -1)), r = new Map(ms.map(m => [m, box(m)])), kept = [];
-      for (const m of [...wet].reverse()) { const p = r.get(m); if (p && ms.some(q => q !== m && r.get(q) && over(p, r.get(q)))) { m.l.setTooltipContent(pill(m)); r.set(m, box(m)); } }
-      for (const m of wet) { const p = box(m); if (!p) continue; if (kept.some(q => over(p, q))) hide(m, true); else kept.push(p); }
+    if (pills) {   // the wettest first: each pill sits on its spot, or where that's taken it moves above, below, right or
+      // left of its spot (a small dot then marks the spot); only if none of those fit does it drop its code, then hide
+      const wet = [...ms].sort((p, q) => (q.v ?? -1) - (p.v ?? -1)), kept = [];
+      const o = map.getContainer().getBoundingClientRect(), spot = m => ({left: o.left + m.pt.x - 5, right: o.left + m.pt.x + 5, top: o.top + m.pt.y - 5, bottom: o.top + m.pt.y + 5});
+      for (const m of wet) { m.moved = false; let ok = false;
+        for (const full of [true, false]) {
+          if (!full) m.l.setTooltipContent(pill(m));
+          for (const [d, off] of [["center"], ["top"], ["bottom"], ["right"], ["left"], ["top", [24, -4]], ["top", [-24, -4]], ["bottom", [24, 4]], ["bottom", [-24, 4]]]) {
+            markTip(m, d, off); m.l.getTooltip().update(); const p = box(m);
+            if (!p) { ok = true; break; }
+            if (!kept.some(q => over(p, q)) && (d === "center" || !ms.some(q => q !== m && over(p, spot(q))))) { kept.push(p); if (d !== "center") { m.moved = true; kept.push(spot(m)); } ok = true; break; } }
+          if (ok) break; }
+        if (!ok) { markTip(m, "center"); m.l.getTooltip().update(); hide(m, true); } }
     } else {   // close in: the name goes to the right of its dot, to the left if that's taken, and waits if neither fits
       const o = map.getContainer().getBoundingClientRect(), dots = ms.map(m => ({left: o.left + m.pt.x - 6, right: o.left + m.pt.x + 6, top: o.top + m.pt.y - 6, bottom: o.top + m.pt.y + 6})), kept = [];
       const bad = (p, i) => kept.some(q => over(p, q)) || dots.some((q, j) => j !== i && over(p, q));
@@ -3333,13 +3345,13 @@ function markLabels(){
   }
   ms.forEach(m => { const {l} = m, el = l.getElement(); if (el) el.classList.add("markdot");
     if (!rain) { l.setStyle(l._plain); l.setRadius(l._plain.radius); return; }
-    if (pills && !m.off) {   // the pill stands for the dot; an unseen circle under it takes the tap (up to 40 px, less beside a neighbour)
+    if (pills && !m.off && !m.moved) {   // the pill stands for the dot; an unseen circle under it takes the tap (up to 40 px, less beside a neighbour)
       const near = Math.min(...ms.filter(q => q !== m).map(q => m.pt.distanceTo(q.pt)), 40);
       l.setStyle({stroke: false, fillOpacity: 0}); l.setRadius(Math.max(10, near / 2)); }
     else { l.setStyle({stroke: true, color: "#fff", weight: 1.5, opacity: 1, fillColor: m.col, fillOpacity: 1}); l.setRadius(4.5); } });
   declutter();
 }
-function markTip(m, dir){ const o = m.l.getTooltip().options; o.direction = dir; o.offset = dir === "center" ? [0, 0] : dir === "left" ? [-4, 0] : [4, 0]; }
+function markTip(m, dir, off){ const o = m.l.getTooltip().options; o.direction = dir; o.offset = off || {center: [0, 0], left: [-6, 0], right: [6, 0], top: [0, -6], bottom: [0, 6]}[dir]; }
 map.on("zoomend", () => { if (tab === "rain") markLabels(); });
 function refreshDots(){
   markLabels();
