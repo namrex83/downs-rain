@@ -140,13 +140,13 @@ jobs:
           FOCUS = (-27.18, 151.27)   # Dalby: the page reports the scale factor here
           BIAS_RADIUS_KM = 100       # gauges within about this distance set the local scale factor
           BIAS_PRIOR_MM = 10.0       # gauge rain needed before the factor moves far from 1 (stops one gauge swinging it)
-          CORRECT_VERSION = 20       # bump when correct() changes, so recent days with your readings are redone
+          CORRECT_VERSION = 21       # bump when correct() changes, so recent days with your readings are redone
           GAP_TRUST_KM = 30.0        # on a day the radar only partly covered, gauges are trusted over the radar within about this far
           DRY_KM = 60.0              # dry area: gauges reading nothing count within about this distance...
           DRY_LIGHT_MM = 15.0        # ...and turn the radar's rain there down to near nothing up to this much,
           DRY_FADE_MM = 25.0         # fading out by this much (heavier falls are left to the usual correction)
           GAUGE_HOLD_KM = 3.0        # the map is pulled to each gauge's reading within about this distance
-          GAUGE_HOLD_FLAT_KM = 1.5   # ...at full strength within this distance (its own pixel and tap-to-read cell)
+          GAUGE_HOLD_FLAT_KM = 0.0   # ...at full strength within this distance (1.5 made hard-edged discs, e.g. Kilcoy 27 mm among 5-9, 21 Dec; the tap square at a gauge is set to its reading instead)
           DEAD_RADAR_MM = 10.0       # a dry gauge (<1 mm) is ignored if the radar shows at least this over it...
           FAR_RADAR_MM = 15.0        # a gauge is also ignored if the radar shows at least this over it
           FAR_RATIO = 0.1            # and the gauge read under a tenth of that
