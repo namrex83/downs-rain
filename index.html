@@ -675,9 +675,9 @@ body.mapfull #leftCol,body:has(#fChart.full) #leftCol,body:has(#fTiming.full) #l
 .northarrow svg{width:100%;height:100%}
 .car{width:30px;height:30px;margin:-15px 0 0 -15px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
 .car svg{width:100%;height:100%;fill:#2a7de1;stroke:#fff;stroke-width:1.8;stroke-linejoin:round}
-/* while following: the car is the pin, and its reading a very small label under it */
+/* while following: the car is the pin, and its reading a pill under it, the same size as your marks' */
 body.following .pin{display:none}
-body.following .pinlabel.leaflet-tooltip-top{margin-top:44px;padding:0 4px;font-size:.62rem;border-width:1px;border-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.35)}
+body.following .pinlabel.leaflet-tooltip-top{margin-top:42px}
 body.following .pinlabel.leaflet-tooltip-top::before{display:none}   /* the car is the pin while following (its reading box stays) */
 .locate a.on{background:#2a7de1!important}
 @keyframes spin{to{transform:rotate(360deg)}}
