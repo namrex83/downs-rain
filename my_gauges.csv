@@ -493,3 +493,12 @@
 2026-12-24,Bowenville (DDCGI),,,24.6
 # 2026-12-24: entered on the page (issue #40)
 2026-12-24,Tangalooma (Macalister),,,20.8
+# 2026-12-31: Oz Forecast DDCGI and Tangalooma, rain since 9am yesterday as at 6am (taken as the totals to 9am).
+# "-" from a gauge reporting this morning = 0. Warra (DDCGI) is reporting again (20.8 beside Warra Alert's 13.6): used
+2026-12-31,Warra (DDCGI),,,20.8
+2026-12-31,Cooranga (DDCGI),,,2.4
+2026-12-31,Daandine (DDCGI),,,4.2
+2026-12-31,Tangalooma (Macalister),,,0
+2026-12-31,Jimbour (DDCGI),,,0
+2026-12-31,Macalister (DDCGI),,,0
+2026-12-31,Pirrinuan (DDCGI),,,0
