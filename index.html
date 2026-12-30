@@ -848,7 +848,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0;min-heigh
   </div>
   <div class="sevnote" id="sevNote" hidden></div>
   <div class="sevnote rainOnly" id="radarNote" hidden></div>
-  <div class="controls stormOnly" hidden>
+  <div class="controls stormOnly" id="sControls" hidden>
     <div class="field" id="sFieldWrap"><label for="sField">Map</label><select id="sField">
       <option value="mix" selected>Combined storm risk</option>
       <option value="scp">Supercell: rotating storms</option>
@@ -3572,14 +3572,14 @@ function fsDaySync(){
 }
 function fsSync(){
   try { fsDaySync(); } catch(e){}
-  // the controls of the tab shown (Rainfall or Catchments) move onto the full screen map
-  const want = $("map").classList.contains("full") && (tab === "rain" || tab === "catch");
+  // the controls of the tab shown (Rainfall, Catchments or Storms) move onto the full screen map
+  const want = $("map").classList.contains("full") && (tab === "rain" || tab === "catch" || tab === "storms");
   if (fsPanel && (!want || fsPanel.dataset.tab !== tab)) {
     const el = fsPanel.querySelector(".controls");
     fsHome.parentNode.insertBefore(el, fsHome); fsHome.remove(); fsHome = null;
     fsPanel.remove(); fsPanel = null;
   }
-  const rc = tab === "catch" ? $("cControls") : $("rControls");
+  const rc = tab === "catch" ? $("cControls") : tab === "storms" ? $("sControls") : $("rControls");
   if (want && !fsPanel){
     fsHome = document.createComment("controls home"); rc.parentNode.insertBefore(fsHome, rc);
     fsPanel = L.DomUtil.create("div", "fspanel", map.getContainer()); fsPanel.dataset.tab = tab;
