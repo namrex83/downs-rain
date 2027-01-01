@@ -531,3 +531,9 @@
 2027-01-01,Dalby East (DDCGI),,,4.2
 2027-01-01,Nandi (DDCGI),,,8.0
 2027-01-01,Bowenville (DDCGI),,,16.2
+# Toowoomba (Bureau) left out as faulty for these days: 0 under rain all round on 1 Jan (Withcott 53 mm, 7 km away)
+2026-12-29,Toowoomba,,,x
+2026-12-30,Toowoomba,,,x
+2026-12-31,Toowoomba,,,x
+2027-01-01,Toowoomba,,,x
+2027-01-02,Toowoomba,,,x
